@@ -8,7 +8,7 @@ struct GameInstance: Identifiable, Codable, Equatable {
     var name: String
     /// 图标色（十六进制，如 "#F97316"）。
     var colorHex: String
-    /// 该实例固定使用的版本 tag；nil 表示跟随启动器所选版本。
+    /// 旧字段，仅为兼容已保存的数据保留，界面不再使用。
     var pinnedVersionTag: String?
     var worlds: [WorldItem]
     var totalPlayMinutes: Int
@@ -67,7 +67,7 @@ struct ServerEntry: Identifiable, Codable, Equatable {
     }
 }
 
-/// 从 Modrinth 加入本地库的内容（仅保存元数据，iOS 上暂不下载/执行文件）。
+/// 从 Modrinth 收藏的内容（引擎接入后按 project_id 下载启用）。
 struct InstalledItem: Identifiable, Codable, Equatable {
     var id: String            // Modrinth project_id
     var slug: String
@@ -148,7 +148,7 @@ struct LauncherSettings: Codable, Equatable {
     /// 渲染距离（区块），对应游戏的 render-distance。
     var renderDistance: Double = 12
     var graphicsPreset: GraphicsPreset = .balanced
-    /// 附加游戏参数（核心到位后生效）。
+    /// 旧字段，仅为兼容已保存的数据保留，界面不再使用。
     var extraGameArgs: String = ""
 }
 
@@ -165,19 +165,6 @@ struct PersistedState: Codable {
 // MARK: - 全局常量
 
 enum AppConfig {
-    /// 上游仓库与站点（来自 launcher/links.json）。
-    static let repoSlug = "horizon-rust/horizon"
-    static let websiteURL = URL(string: "https://playhorizon.dev")!
-    static let discordURL = URL(string: "https://discord.gg/playhorizon")!
-    static let sponsorURL = URL(string: "https://opencollective.com/horizonrust")!
-    static let repoURL = URL(string: "https://github.com/horizon-rust/horizon")!
-    static let officialServerAddress = "play.playhorizon.dev"
-
-    /// Microsoft 登录所需的 Azure 应用 Client ID。
-    /// Microsoft 登录所需的 Azure 应用 Client ID，填到这里登录流程才能启用。
-    /// 留空时账户区只显示说明，不提供离线账号。
-    static let microsoftClientID = ""
-
     static let launcherVersion = "0.2.0"
     static let userAgent = "LECLauncher-iOS/\(launcherVersion)"
 }

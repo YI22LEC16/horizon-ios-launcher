@@ -38,6 +38,35 @@ jobs:
           git checkout FETCH_HEAD
           git log -1 --oneline
 
+      # Their UI uses an iOS 27.1-only SwiftUI API (guarded by #available,
+      # but unknown to the Xcode 26 SDK on GitHub runners). Drop that one
+      # call for our build; engine code is untouched.
+      - name: Compat patch for Xcode 26 SDK (drop iOS 27.1 API call)
+        working-directory: nclr
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          f = Path("ios/NCLRDownloadCenter.swift")
+          s = f.read_text()
+          old = """        if #available(iOS 27.1, *) {
+              resourceBrowser.toolbarVerticalBehavior(.disabled)
+          } else {
+              resourceBrowser
+          }"""
+          assert old in s, "compat patch anchor not found"
+          f.write_text(s.replace(old, "        resourceBrowser"))
+          print("compat patch applied")
+          PY
+
+      - name: Cache cargo registry and engine target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: engine-${{ env.NCLR_COMMIT }}-v1
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.0
@@ -58,28 +87,34 @@ jobs:
       - name: Build iOS static library (horizon-ios)
         env:
           HORIZON_DIR: ${{ runner.temp }}/horizon
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
         run: |
           set -euxo pipefail
           cd "$HORIZON_DIR"
           IPHONEOS_DEPLOYMENT_TARGET=15.0 \
             cargo build -p horizon-ios --target aarch64-apple-ios --profile fast
-          ls -lh target/aarch64-apple-ios/fast/libhorizon_ios.a
+          ls -lh "$CARGO_TARGET_DIR/aarch64-apple-ios/fast/libhorizon_ios.a"
 
       - name: Build WASM smoke package
         working-directory: nclr
         env:
           HORIZON_DIR: ${{ runner.temp }}/horizon
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
         run: |
           set -euxo pipefail
           cargo +1.100.0 build --manifest-path "$HORIZON_DIR/Cargo.toml" \
-            --target-dir "$HORIZON_DIR/target" --profile fast -p cargo-horizon-mod
-          HORIZON_DIR="$HORIZON_DIR" TOOL="$HORIZON_DIR/target/fast/cargo-horizon-mod" \
+            --target-dir "$CARGO_TARGET_DIR" --profile fast -p cargo-horizon-mod
+          HORIZON_DIR="$HORIZON_DIR" TOOL="$CARGO_TARGET_DIR/fast/cargo-horizon-mod" \
             bash scripts/build-wasm-smoke.sh
 
       - name: Package unsigned IPA (no Mojang assets)
         working-directory: nclr
         env:
           HORIZON_DIR: ${{ runner.temp }}/horizon
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+          # Their SwiftUI uses iOS 16+ toolbar builders; Xcode 26 enforces
+          # availability against the deployment target (theirs is 15.0).
+          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
           PROFILE: fast
           RESOURCE_DIR: ""
           SHIP_BUNDLE: ""

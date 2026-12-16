@@ -1,6 +1,6 @@
 import Foundation
 
-/// 网络层：GitHub Releases（版本/更新日志）、Modrinth（内容搜索）、
+/// 网络层：Modrinth（内容搜索）、
 /// mcsrvstat（服务器状态）。全部为公开只读 API，无需密钥。
 enum ServiceError: LocalizedError {
     case badResponse(Int)
@@ -29,71 +29,6 @@ enum HTTPClient {
             throw ServiceError.badResponse(http.statusCode)
         }
         return try JSONDecoder().decode(T.self, from: data)
-    }
-}
-
-// MARK: - GitHub Releases
-
-struct GitHubRelease: Identifiable, Decodable {
-    struct Asset: Identifiable, Decodable {
-        var id: Int
-        var name: String
-        var size: Int64
-        var downloadCount: Int
-        var browserDownloadURL: String
-
-        enum CodingKeys: String, CodingKey {
-            case id, name, size
-            case downloadCount = "download_count"
-            case browserDownloadURL = "browser_download_url"
-        }
-    }
-
-    var id: Int
-    var tagName: String
-    var name: String?
-    var body: String?
-    var draft: Bool
-    var prerelease: Bool
-    var publishedAt: String?
-    var htmlURL: String
-    var assets: [Asset]
-
-    enum CodingKeys: String, CodingKey {
-        case id, name, body, draft, prerelease, assets
-        case tagName = "tag_name"
-        case publishedAt = "published_at"
-        case htmlURL = "html_url"
-    }
-
-    /// 通道判定：nightly 为每夜构建，launcher@ 为启动器自身，
-    /// 其余为正式版本。
-    var channel: String {
-        let tag = tagName.lowercased()
-        if tag.contains("nightly") { return "Nightly" }
-        if tag.hasPrefix("launcher") { return "启动器" }
-        return "正式版"
-    }
-
-    var publishedDate: Date? {
-        guard let publishedAt else { return nil }
-        return ISO8601DateFormatter().date(from: publishedAt)
-    }
-
-    var totalAssetBytes: Int64 {
-        assets.reduce(0) { $0 + $1.size }
-    }
-}
-
-enum GitHubService {
-    static func fetchReleases() async throws -> [GitHubRelease] {
-        guard let url = URL(string:
-            "https://api.github.com/repos/\(AppConfig.repoSlug)/releases?per_page=30")
-        else { throw ServiceError.invalidURL }
-        let releases = try await HTTPClient.get(
-            [GitHubRelease].self, url: url,
-            headers: ["Accept": "application/vnd.github+json"])
-        return releases.filter { !$0.draft }
     }
 }
 

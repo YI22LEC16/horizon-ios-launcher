@@ -1,6 +1,6 @@
 import Foundation
 
-/// 全局状态与持久化：实例、服务器、本地库、所选版本与设置，
+/// 全局状态与持久化：实例、服务器、收藏与设置，
 /// 以单个 JSON 文件保存在 Application Support/HorizonLauncher/store.json。
 @MainActor
 final class AppStore: ObservableObject {
@@ -28,11 +28,6 @@ final class AppStore: ObservableObject {
         return instances.first
     }
 
-    /// 当前实例实际使用的版本 tag（实例固定版本优先）。
-    var effectiveVersionTag: String? {
-        selectedInstance?.pinnedVersionTag ?? selectedVersionTag
-    }
-
     func isInstalled(projectID: String) -> Bool {
         installedItems.contains { $0.id == projectID }
     }
@@ -58,14 +53,11 @@ final class AppStore: ObservableObject {
         instances[index].name = trimmed
     }
 
-    func updateInstance(_ instance: GameInstance, name: String,
-                        colorHex: String, pinnedVersionTag: String?) {
+    func updateInstance(_ instance: GameInstance, name: String, colorHex: String) {
         guard let index = instances.firstIndex(where: { $0.id == instance.id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { instances[index].name = trimmed }
         instances[index].colorHex = colorHex
-        let pin = pinnedVersionTag?.trimmingCharacters(in: .whitespacesAndNewlines)
-        instances[index].pinnedVersionTag = (pin?.isEmpty == false) ? pin : nil
     }
 
     func deleteInstance(_ instance: GameInstance) {
@@ -77,23 +69,6 @@ final class AppStore: ObservableObject {
 
     func selectInstance(_ instance: GameInstance) {
         selectedInstanceID = instance.id
-    }
-
-    // MARK: - 世界操作
-
-    func addWorld(name: String, mode: String, seed: String, to instance: GameInstance) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let index = instances.firstIndex(where: { $0.id == instance.id }) else { return }
-        instances[index].worlds.append(
-            WorldItem(name: trimmed, mode: mode,
-                      seed: seed.trimmingCharacters(in: .whitespacesAndNewlines))
-        )
-    }
-
-    func deleteWorld(_ world: WorldItem, from instance: GameInstance) {
-        guard let index = instances.firstIndex(where: { $0.id == instance.id }) else { return }
-        instances[index].worlds.removeAll { $0.id == world.id }
     }
 
     // MARK: - 服务器操作
@@ -110,7 +85,7 @@ final class AppStore: ObservableObject {
         servers.removeAll { $0.id == server.id }
     }
 
-    // MARK: - 本地库操作
+    // MARK: - 收藏操作
 
     func addToLibrary(_ item: InstalledItem) {
         guard !isInstalled(projectID: item.id) else { return }
@@ -159,8 +134,7 @@ final class AppStore: ObservableObject {
         let main = GameInstance(name: "我的世界", colorHex: "#F97316")
         instances = [main]
         selectedInstanceID = main.id
-        servers = [ServerEntry(name: "Horizon 官方服务器",
-                               address: AppConfig.officialServerAddress)]
+        servers = []
         installedItems = []
         selectedVersionTag = nil
         settings = LauncherSettings()

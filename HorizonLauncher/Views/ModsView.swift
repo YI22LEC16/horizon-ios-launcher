@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 模组：逛 Modrinth，把喜欢的收进自己的本地库。
+/// 模组：逛 Modrinth，把喜欢的收进自己的收藏。
 struct ModsView: View {
     @EnvironmentObject private var store: AppStore
 
@@ -34,7 +34,7 @@ struct ModsView: View {
                     Button {
                         showingLibrary = true
                     } label: {
-                        Label("本地库 \(store.installedItems.count)",
+                        Label("收藏 \(store.installedItems.count)",
                               systemImage: "tray.full.fill")
                     }
                 }
@@ -87,7 +87,7 @@ struct ModsView: View {
                             .listRowBackground(LecPalette.card)
                     }
                 } footer: {
-                    Text("数据来自 Modrinth。「加入库」先把条目收好；文件下载和加载等游戏核心到位后启用。")
+                    Text("数据来自 Modrinth。先收藏想玩的，引擎接入后从收藏里下载启用。")
                 }
             }
             .listStyle(.plain)
@@ -132,11 +132,11 @@ struct ModsView: View {
             Spacer()
 
             if store.isInstalled(projectID: hit.projectID) {
-                Label("已加入", systemImage: "checkmark.circle.fill")
+                Label("已收藏", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.green)
             } else {
-                Button("加入库") {
+                Button("先收藏") {
                     store.addToLibrary(InstalledItem(
                         id: hit.projectID,
                         slug: hit.slug,
@@ -169,7 +169,7 @@ struct ModsView: View {
     }
 }
 
-/// 本地库：已加入的内容，可移除。
+/// 收藏：已收藏的内容，可移除。
 struct LibrarySheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -179,8 +179,8 @@ struct LibrarySheet: View {
             Group {
                 if store.installedItems.isEmpty {
                     PlaceholderView(systemImage: "tray",
-                                    title: "本地库是空的",
-                                    message: "在模组页搜索并点「加入库」，条目会出现在这里。")
+                                    title: "收藏是空的",
+                                    message: "在模组页搜索并点「先收藏」，就会出现在这里。")
                         .frame(maxHeight: .infinity)
                 } else {
                     List {
@@ -213,7 +213,7 @@ struct LibrarySheet: View {
                     }
                 }
             }
-            .navigationTitle("本地库")
+            .navigationTitle("收藏")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
