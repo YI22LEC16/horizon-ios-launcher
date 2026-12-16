@@ -13,7 +13,6 @@ struct ModsView: View {
     @State private var errorMessage: String?
     @State private var showingLibrary = false
     @StateObject private var importedStore = ImportedModsStore()
-    @State private var showingImporter = false
     @State private var showingImportAlert = false
     @State private var importMessage = ""
 
@@ -56,11 +55,6 @@ struct ModsView: View {
                 LibrarySheet()
                     .environmentObject(store)
             }
-            .fileImporter(isPresented: $showingImporter,
-                          allowedContentTypes: Self.importableTypes,
-                          allowsMultipleSelection: true) { result in
-                handleImport(result)
-            }
             .alert("导入模组", isPresented: $showingImportAlert) {
                 Button("好", role: .cancel) {}
             } message: {
@@ -75,12 +69,16 @@ struct ModsView: View {
         }
     }
 
-    /// 只用系统已注册的 .data / .zip：.hmod 没有在 Info.plist 里声明
-    /// UTImportedTypeDeclarations，UTType(filenameExtension:) 生成的动态类型
-    /// 会让文件选择器选了文件也点不动「打开」。未知扩展名都属于 .data，
-    /// 能正常选、正常关闭；是不是 .hmod/.zip 在导入时按扩展名校验。
-    private static var importableTypes: [UTType] {
-        [.data, .zip]
+    /// 不用 SwiftUI .fileImporter：侧载（AltStore/SideStore）安装时它有已知
+    /// 通病——选择器能打开、能选中，但点「打开」没反应、回调永不触发。
+    /// 改走 UIKit UIDocumentPickerViewController（asCopy: true，系统先把文件
+    /// 复制进 App 沙盒再交回来），从当前最顶层 VC 呈现，绕开 SwiftUI 协调器。
+    /// 类型只用系统已注册的 .data / .zip（.hmod 属于 .data），
+    /// 是不是 .hmod/.zip 在导入时按扩展名校验。
+    private func presentModPicker() {
+        ModDocumentPickerBridge.present { urls in
+            handleImport(.success(urls))
+        }
     }
 
     /// 等选择器完全收起再弹结果，避免弹窗被关闭动画吞掉。
@@ -105,7 +103,7 @@ struct ModsView: View {
                     .foregroundColor(LecPalette.muted)
             }
             Spacer()
-            Button("导入") { showingImporter = true }
+            Button("导入") { presentModPicker() }
                 .buttonStyle(.borderedProminent)
                 .font(.subheadline.weight(.semibold))
         }
@@ -492,5 +490,57 @@ final class ImportedModsStore: ObservableObject {
         if let data = try? JSONEncoder().encode(meta) {
             try? data.write(to: metaURL, options: .atomic)
         }
+    }
+}
+
+// MARK: - UIKit 文档选择器桥
+
+/// UIDocumentPickerViewController 的代理。选择器关闭前由
+/// ModDocumentPickerBridge 静态持有，防止代理提前释放导致回调丢失。
+private final class ModDocumentPickerCoordinator: NSObject, UIDocumentPickerDelegate {
+    private let onPick: ([URL]) -> Void
+
+    init(onPick: @escaping ([URL]) -> Void) {
+        self.onPick = onPick
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController,
+                        didPickDocumentsAt urls: [URL]) {
+        ModDocumentPickerBridge.activeCoordinator = nil
+        onPick(urls)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        ModDocumentPickerBridge.activeCoordinator = nil
+    }
+}
+
+private enum ModDocumentPickerBridge {
+    static var activeCoordinator: ModDocumentPickerCoordinator?
+
+    static func present(onPick: @escaping ([URL]) -> Void) {
+        // 延后一拍呈现，避免和 SwiftUI 正在收起的界面（搜索/弹窗）撞车。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard let presenter = topPresenter() else { return }
+            let picker = UIDocumentPickerViewController(
+                forOpeningContentTypes: [.data, .zip], asCopy: true)
+            picker.allowsMultipleSelection = true
+            let coordinator = ModDocumentPickerCoordinator(onPick: onPick)
+            activeCoordinator = coordinator
+            picker.delegate = coordinator
+            presenter.present(picker, animated: true)
+        }
+    }
+
+    private static func topPresenter() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow }
+            ?? scenes.first?.windows.first
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        return top
     }
 }

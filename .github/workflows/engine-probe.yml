@@ -1,0 +1,118 @@
+name: Own engine port probe (upstream Horizon on iOS)
+
+# Phase 1 of our OWN engine port: evidence only.
+# User decision 2026-12-16: stop the NCLR-shell version, port upstream
+# Horizon (horizon-rust/horizon, LGPL) to iOS ourselves. NCLR and
+# TouchController are reference only; no code/patches/UI copied.
+# This workflow clones upstream at a pinned commit and runs
+# `cargo check --target aarch64-apple-ios` on a ladder of crates,
+# smallest to largest, recording PASS/FAIL and first errors.
+# Upstream is NOT patched here.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HORIZON_REPO: https://github.com/horizon-rust/horizon.git
+  HORIZON_COMMIT: 9be63b552abe16ce947a5dfca1288573d934bd72
+  CARGO_TERM_COLOR: never
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Clone upstream Horizon at pinned commit
+        run: |
+          set -euxo pipefail
+          git init horizon
+          cd horizon
+          git remote add origin "$HORIZON_REPO"
+          git fetch --depth 1 origin "$HORIZON_COMMIT"
+          git checkout FETCH_HEAD
+          git log -1 --format='%H %ad %s' --date=short
+
+      - name: Cache cargo registry and probe target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            probe-target
+          key: own-port-probe-${{ env.HORIZON_COMMIT }}
+          restore-keys: |
+            own-port-probe-
+
+      - name: Install Rust stable with iOS target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Probe ladder (cargo check, no-default-features)
+        working-directory: horizon
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/probe-target
+        run: |
+          mkdir -p ../probe-logs
+          : > ../probe-logs/summary.txt
+          # Smallest to largest; extras at the end probe known risk areas
+          # (wasm runtime, narrator, resource prepare, platform layer).
+          CRATES="horizon-core horizon-simd horizon-protocol horizon-command \
+                  horizon-items horizon-world horizon-client-core horizon-assets \
+                  horizon-client-input horizon-client-render horizon-client-lib \
+                  horizon-client horizon-platform horizon-threads \
+                  horizon-mod-wasm horizon-narrator horizon-prepare horizon-game"
+          for crate in $CRATES; do
+            echo "===== $crate ====="
+            start=$(date +%s)
+            if cargo check --locked -p "$crate" --no-default-features \
+                 --target aarch64-apple-ios \
+                 > "../probe-logs/$crate.log" 2>&1; then
+              result=PASS
+            else
+              result=FAIL
+            fi
+            dur=$(( $(date +%s) - start ))
+            echo "$result $crate ${dur}s" | tee -a ../probe-logs/summary.txt
+            if [ "$result" = FAIL ]; then
+              grep -m 5 -E '^error(\[|:)' "../probe-logs/$crate.log" \
+                | sed 's/^/    /' | tee -a ../probe-logs/summary.txt || true
+            fi
+          done
+          echo "===== SUMMARY ====="
+          cat ../probe-logs/summary.txt
+
+      - name: Probe client with default features (audio/controllers on)
+        working-directory: horizon
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/probe-target
+        run: |
+          if cargo check --locked -p horizon-client \
+               --target aarch64-apple-ios \
+               > ../probe-logs/horizon-client-default.log 2>&1; then
+            echo "PASS horizon-client (default features)" \
+              | tee -a ../probe-logs/summary.txt
+          else
+            echo "FAIL horizon-client (default features)" \
+              | tee -a ../probe-logs/summary.txt
+            grep -m 5 -E '^error(\[|:)' \
+              ../probe-logs/horizon-client-default.log \
+              | sed 's/^/    /' | tee -a ../probe-logs/summary.txt || true
+          fi
+
+      - name: Upload probe logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-port-probe-logs
+          path: probe-logs/
