@@ -14,7 +14,7 @@ permissions:
 
 env:
   NCLR_REPO: https://github.com/NativeCraftLauncherRust/NCLR.git
-  NCLR_COMMIT: b4b72abbc82d4123b75f3958885706b554c9326
+  NCLR_COMMIT: b4b72abbc82d4123b75f3958885706b554c9326a
 
 jobs:
   engine:
