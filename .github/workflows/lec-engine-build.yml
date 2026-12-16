@@ -65,33 +65,8 @@ jobs:
         with:
           targets: aarch64-apple-ios
 
-      - name: Probe ladder with patches (must be all green)
-        working-directory: horizon
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/engine-target
-        run: |
-          mkdir -p ../probe-logs
-          : > ../probe-logs/summary.txt
-          CRATES="horizon-core horizon-simd horizon-protocol horizon-command \
-                  horizon-items horizon-world horizon-client-core horizon-assets \
-                  horizon-client-input horizon-client-render horizon-client-lib \
-                  horizon-client horizon-platform horizon-threads \
-                  horizon-mod-wasm horizon-narrator horizon-prepare horizon-game"
-          fail=0
-          for crate in $CRATES; do
-            if cargo check --locked -p "$crate" --no-default-features \
-                 --target aarch64-apple-ios \
-                 > "../probe-logs/$crate.log" 2>&1; then
-              echo "PASS $crate" | tee -a ../probe-logs/summary.txt
-            else
-              echo "FAIL $crate" | tee -a ../probe-logs/summary.txt
-              grep -m 8 -E '^error(\[|:)' "../probe-logs/$crate.log" | sed 's/^/    /' | tee -a ../probe-logs/summary.txt || true
-              fail=1
-            fi
-          done
-          cat ../probe-logs/summary.txt
-          exit $fail
-
+      # 探针已 18/18 全绿（run 49744054896），集成构建不再重复跑，
+      # 直接编静态库（真编译比 cargo check 更严）。
       - name: Build our engine static library
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/engine-target
@@ -133,12 +108,6 @@ jobs:
           cp -R "$APP" Payload/
           zip -qr LECLauncher-unsigned.ipa Payload
           ls -lh LECLauncher-unsigned.ipa
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lec-own-engine-probe-logs
-          path: probe-logs/
 
       - uses: actions/upload-artifact@v4
         with:
