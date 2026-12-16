@@ -100,7 +100,7 @@ jobs:
           cargo build --release --target aarch64-apple-ios \
             --manifest-path engine/lec-engine-ios/Cargo.toml
           ls -lh engine-target/aarch64-apple-ios/release/liblec_engine_ios.a
-          nm engine-target/aarch64-apple-ios/release/liblec_engine_ios.a 2>/dev/null | grep -E ' T _lec_engine_' | head
+          nm engine-target/aarch64-apple-ios/release/liblec_engine_ios.a > /tmp/nm.txt 2>/dev/null; grep -E ' T _lec_engine_' /tmp/nm.txt
 
       - name: Build shell with engine linked
         run: |
