@@ -1,0 +1,196 @@
+name: LEC launcher + engine build
+
+# Phase 2: LEC启动器 shell (latest, from this repo) grafted onto the NCLR
+# engine layer. NCLR is cloned in CI at a pinned commit, never vendored;
+# ci/overlay_lec.py installs our SwiftUI shell as the visible root UI and
+# keeps NCLR account/resource/touch/launch machinery underneath.
+# Packaging calls ios/build.sh directly with our name/bundle/icon.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NCLR_REPO: https://github.com/NativeCraftLauncherRust/NCLR.git
+  NCLR_COMMIT: b4b72abbc82d4123b75f3958885706b554c9326a
+
+jobs:
+  engine:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Clone NCLR at pinned commit
+        run: |
+          set -euxo pipefail
+          git init nclr
+          cd nclr
+          git remote add origin "$NCLR_REPO"
+          git fetch --depth 1 origin "$NCLR_COMMIT"
+          git checkout FETCH_HEAD
+          git log -1 --oneline
+
+      # Their UI uses an iOS 27.1-only SwiftUI API (guarded by #available,
+      # but unknown to the Xcode 26 SDK on GitHub runners). Drop that one
+      # call for our build; engine code is untouched.
+      - name: Compat patch for Xcode 26 SDK (drop iOS 27.1 API call)
+        working-directory: nclr
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          f = Path("ios/NCLRDownloadCenter.swift")
+          s = f.read_text()
+          pattern = re.compile(
+              r"if #available\(iOS 27\.1, \*\) \{\s*"
+              r"resourceBrowser\.toolbarVerticalBehavior\(\.disabled\)\s*"
+              r"\} else \{\s*resourceBrowser\s*\}")
+          s2, n = pattern.subn("resourceBrowser", s)
+          assert n == 1, f"compat patch applied {n} times"
+          f.write_text(s2)
+          print("compat patch applied")
+          PY
+          # compile-app-icon.sh hard-requires Xcode 27 (Icon Composer).
+          # On Xcode 26 use the legacy PNG icons already declared in
+          # Info-launcher.plist instead.
+          cat > ios/compile-app-icon.sh <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          APP="$1"; ICON_DIR="$3"
+          cp "$ICON_DIR/BrandIcon.png" "$APP/"
+          cp "$ICON_DIR"/AppIcon*.png "$APP/"
+          echo "Installed legacy PNG app icons"
+          SH
+          chmod +x ios/compile-app-icon.sh
+          # Xcode 27 lipo accepts `lipo -verify_arch arm64 file`;
+          # Xcode 26 wants `lipo file -verify_arch arm64`.
+          python3 - <<'PY'
+          from pathlib import Path
+          f = Path("scripts/verify-launcher-ipa.sh")
+          s = f.read_text()
+          s = s.replace('xcrun lipo -verify_arch "$ARCH" "$EXECUTABLE"',
+                        'xcrun lipo "$EXECUTABLE" -verify_arch "$ARCH"')
+          s = s.replace('xcrun lipo -verify_arch "$ARCH" "$library"',
+                        'xcrun lipo "$library" -verify_arch "$ARCH"')
+          f.write_text(s)
+          print("lipo compat patch applied")
+          PY
+
+      - name: Restore cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: engine-${{ env.NCLR_COMMIT }}-v1
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-ios, wasm32-unknown-unknown
+
+      - name: Prepare Horizon (pinned upstream + iOS port overlay)
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: bash scripts/prepare-horizon.sh
+
+      - name: Apply complete NclRf ABI 1 series
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: python3 scripts/apply-nclrf.py
+
+      # prepare-horizon re-extracts/copies sources every run, so their
+      # mtimes are always newer than cached artifacts and cargo would
+      # rebuild everything. Backdate sources so the cache can hit.
+      - name: Backdate engine sources for cargo cache
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: |
+          find "$HORIZON_DIR" \( -name '*.rs' -o -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name 'build.rs' \) -exec touch -t 202001010000 {} +
+
+      - name: Build iOS static library (horizon-ios)
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+        run: |
+          set -euxo pipefail
+          cd "$HORIZON_DIR"
+          IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            cargo build -p horizon-ios --target aarch64-apple-ios --profile fast
+          ls -lh "$CARGO_TARGET_DIR/aarch64-apple-ios/fast/libhorizon_ios.a"
+
+      - name: Build WASM smoke package
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+        run: |
+          set -euxo pipefail
+          cargo +1.100.0 build --manifest-path "$HORIZON_DIR/Cargo.toml" \
+            --target-dir "$CARGO_TARGET_DIR" --profile fast -p cargo-horizon-mod
+          HORIZON_DIR="$HORIZON_DIR" TOOL="$CARGO_TARGET_DIR/fast/cargo-horizon-mod" \
+            bash scripts/build-wasm-smoke.sh
+
+      - name: Save cargo cache
+        if: always() && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: engine-${{ env.NCLR_COMMIT }}-v1
+
+      - name: Overlay LEC shell onto NCLR
+        run: |
+          python3 ci/overlay_lec.py nclr HorizonLauncher
+          ls nclr/ios/lec/
+
+      - name: Package LEC launcher IPA (no Mojang assets)
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+          # Their SwiftUI uses iOS 16+ toolbar builders; Xcode 26 enforces
+          # availability against the deployment target (theirs is 15.0).
+          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+          PROFILE: fast
+          RESOURCE_DIR: ""
+          SHIP_BUNDLE: ""
+          APP_NAME: LECLauncher
+          DISPLAY_NAME: LEC启动器
+          BUNDLE_ID: com.lec.launcher
+          IPA_NAME: LECLauncher-engine-unsigned.ipa
+          INFO_PLIST: ${{ github.workspace }}/nclr/ios/Info-launcher.plist
+          ICON_DIR: ${{ github.workspace }}/nclr/ios/lec-icons
+          BUILD_DIR: ${{ github.workspace }}/nclr/build-lec
+          DIST_DIR: ${{ github.workspace }}/nclr/dist
+        run: bash ios/build.sh
+
+      - name: Summarize artifact
+        working-directory: nclr
+        run: |
+          set -euxo pipefail
+          ls -lh dist/
+          shasum -a 256 dist/*.ipa
+          cat dist/*.manifest.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lec-launcher-engine-unsigned
+          path: |
+            nclr/dist/*.ipa
+            nclr/dist/*.manifest.json
+          if-no-files-found: error

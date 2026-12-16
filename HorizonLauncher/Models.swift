@@ -165,6 +165,6 @@ struct PersistedState: Codable {
 // MARK: - 全局常量
 
 enum AppConfig {
-    static let launcherVersion = "0.2.0"
+    static let launcherVersion = "0.3.0"
     static let userAgent = "LECLauncher-iOS/\(launcherVersion)"
 }

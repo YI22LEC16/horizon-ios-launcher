@@ -24,17 +24,17 @@ struct VersionsView: View {
                     statusCard(
                         systemImage: "cpu.fill",
                         title: "引擎核心",
-                        badge: "接入中",
+                        badge: EngineBridge.engineAvailable ? "已内置" : "接入中",
                         badgeColor: Color(hex: "#F59E0B"),
-                        detail: "引擎会内置在 App 里，不用单独下载桌面版。接入完成后，这里会显示引擎的版本。"
+                        detail: EngineBridge.engineAvailable ? "引擎已内置在 App 里，点首页「开始游戏」就能进。" : "引擎会内置在 App 里，不用单独下载桌面版。"
                     )
 
                     statusCard(
                         systemImage: "arrow.down.circle.fill",
                         title: "游戏资源",
-                        badge: "未准备",
+                        badge: EngineBridge.resourcesReady ? "已准备" : "未准备",
                         badgeColor: LecPalette.muted,
-                        detail: "还没准备。第一次进游戏时，会在手机上下载并准备好，不用电脑帮忙。"
+                        detail: EngineBridge.resourcesReady ? "资源已在手机上准备好，可以直接进游戏。" : "还没准备。第一次进游戏时，会在手机上下载并准备好，不用电脑帮忙。"
                     )
 
                     statusCard(

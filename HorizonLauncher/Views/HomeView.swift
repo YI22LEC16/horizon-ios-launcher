@@ -10,6 +10,7 @@ struct HomeView: View {
     @Binding var selectedTab: Int
 
     @State private var showingReadiness = false
+    @State private var launchStatus: String?
     @State private var showingNewInstance = false
     @State private var renamingInstance: GameInstance?
     @State private var editingInstance: GameInstance?
@@ -41,6 +42,15 @@ struct HomeView: View {
             .sheet(isPresented: $showingReadiness) {
                 ReadinessSheet()
                     .environmentObject(store)
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: Notification.Name("NCLRPrepareProgress"))) { note in
+                launchStatus = note.userInfo?["line"] as? String
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: Notification.Name("NCLRPrepareFinished"))) { note in
+                let status = note.userInfo?["status"] as? String
+                launchStatus = status == "资源准备完成" ? nil : status
             }
             .sheet(isPresented: $showingNewInstance) {
                 NameEntrySheet(title: "新建实例", placeholder: "实例名称",
@@ -109,12 +119,17 @@ struct HomeView: View {
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                Text(continueDetail)
+                Text(launchStatus ?? continueDetail)
                     .font(.system(.subheadline, design: .rounded))
                     .foregroundColor(.white.opacity(0.88))
                     .lineLimit(2)
                 Button {
-                    showingReadiness = true
+                    if EngineBridge.engineAvailable {
+                        launchStatus = "正在准备…"
+                        EngineBridge.launchGame()
+                    } else {
+                        showingReadiness = true
+                    }
                 } label: {
                     Label("开始游戏", systemImage: "play.fill")
                         .font(.system(.headline, design: .rounded))

@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("lec.theme") private var themeRaw = LecThemeChoice.ember.rawValue
     @State private var showingResetConfirm = false
     @AppStorage("lec.requireGenuineAccount") private var requireGenuineAccount = false
+    @AppStorage("lec.playerName") private var playerName = "Player"
 
     /// 没填昵称时默认叫「用户」。
     private var displayNickname: String {
@@ -137,13 +138,37 @@ struct SettingsView: View {
                 }
             }
             .listRowBackground(LecPalette.card)
+            HStack {
+                Text("游戏名")
+                    .foregroundColor(LecPalette.ink)
+                Spacer()
+                TextField("Player", text: $playerName)
+                    .multilineTextAlignment(.trailing)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .frame(maxWidth: 160)
+            }
+            .listRowBackground(LecPalette.card)
             Toggle("必须使用正版账户", isOn: $requireGenuineAccount)
                 .foregroundColor(LecPalette.ink)
                 .listRowBackground(LecPalette.card)
+                .onChange(of: requireGenuineAccount) { _ in
+                    EngineBridge.syncAccountSettings()
+                }
+            if EngineBridge.engineAvailable {
+                Button {
+                    EngineBridge.showEngineSettings()
+                } label: {
+                    Label("引擎设置（正版登录 / 触控布局）",
+                          systemImage: "gearshape.fill")
+                        .foregroundColor(accent)
+                }
+                .listRowBackground(LecPalette.card)
+            }
         } header: {
             Text("账号")
         } footer: {
-            Text("关着就用离线账号进游戏；打开后需要登录正版账户。账号功能随引擎接入一起启用。")
+            Text("关着就用离线账号进游戏，游戏名用英文、数字或下划线；打开后需要登录正版账户。")
         }
     }
 

@@ -18,6 +18,7 @@
 		FCEC7A57FAEF0B8E4C0FAA83 /* ServersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F384EAEF8E97C392653A004A /* ServersView.swift */; };
 		0366047E1EAD5CC5EA2D8838 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */; };
 		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F4520D96AC0EDB42E750BB2B /* Assets.xcassets */; };
+		1EC0FFEE1234567890ABCDE1 /* EngineBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EC0FFEE1234567890ABCDE2 /* EngineBridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +34,7 @@
 		4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		F4520D96AC0EDB42E750BB2B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8F130059427912E2BD061561 /* HorizonLauncher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HorizonLauncher.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1EC0FFEE1234567890ABCDE2 /* EngineBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -168,6 +170,7 @@
 				CBC7D306A5B10AE5D9BC1F66 /* ModsView.swift in Sources */,
 				FCEC7A57FAEF0B8E4C0FAA83 /* ServersView.swift in Sources */,
 				0366047E1EAD5CC5EA2D8838 /* SettingsView.swift in Sources */,
+				1EC0FFEE1234567890ABCDE1 /* EngineBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

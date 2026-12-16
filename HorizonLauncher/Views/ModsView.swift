@@ -100,7 +100,7 @@ struct ModsView: View {
                 Text("导入模组")
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(LecPalette.ink)
-                Text("支持 .hmod / .zip 的 WASM 模组，同名会覆盖。也可以在「文件」App 里把模组放进 LEC启动器/Mods 文件夹。导入后在下方开关启用，引擎接入后生效。")
+                Text("支持 .hmod / .zip 的 WASM 模组，同名会覆盖。也可以在「文件」App 里把模组放进 LEC启动器/Mods 文件夹。导入后在下方开关启用，进游戏时自动加载。")
                     .font(.caption)
                     .foregroundColor(LecPalette.muted)
             }
@@ -177,7 +177,7 @@ struct ModsView: View {
                 }
             }
             if failures.isEmpty {
-                showImportResult("已导入 \(imported.joined(separator: "、"))，引擎接入后生效。")
+                showImportResult("已导入 \(imported.joined(separator: "、"))，进游戏时自动加载。")
             } else if imported.isEmpty {
                 showImportResult(failures.joined(separator: "\n"))
             } else {
