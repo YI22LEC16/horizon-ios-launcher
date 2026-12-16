@@ -58,9 +58,22 @@ jobs:
           f.write_text(s2)
           print("compat patch applied")
           PY
+          # compile-app-icon.sh hard-requires Xcode 27 (Icon Composer).
+          # On Xcode 26 use the legacy PNG icons already declared in
+          # Info-launcher.plist instead.
+          cat > ios/compile-app-icon.sh <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          APP="$1"; ICON_DIR="$3"
+          cp "$ICON_DIR/BrandIcon.png" "$APP/"
+          cp "$ICON_DIR"/AppIcon*.png "$APP/"
+          echo "Installed legacy PNG app icons"
+          SH
+          chmod +x ios/compile-app-icon.sh
 
-      - name: Cache cargo registry and engine target
-        uses: actions/cache@v4
+      - name: Restore cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -107,6 +120,16 @@ jobs:
             --target-dir "$CARGO_TARGET_DIR" --profile fast -p cargo-horizon-mod
           HORIZON_DIR="$HORIZON_DIR" TOOL="$CARGO_TARGET_DIR/fast/cargo-horizon-mod" \
             bash scripts/build-wasm-smoke.sh
+
+      - name: Save cargo cache
+        if: always() && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: engine-${{ env.NCLR_COMMIT }}-v1
 
       - name: Package unsigned IPA (no Mojang assets)
         working-directory: nclr
