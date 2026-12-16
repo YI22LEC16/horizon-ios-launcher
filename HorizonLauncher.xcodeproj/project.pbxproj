@@ -68,6 +68,7 @@
 				E16B5742EE2D2FC5F9407E19 /* AppStore.swift */,
 				E7E2608787D41C6BBE0A087F /* Services.swift */,
 				2CC291573C4C53EC8FC7976C /* Theme.swift */,
+				1EC0FFEE1234567890ABCDE2 /* EngineBridge.swift */,
 				38DF21AEF4612506D6BE5CBE /* Views */,
 				F4520D96AC0EDB42E750BB2B /* Assets.xcassets */,
 			);

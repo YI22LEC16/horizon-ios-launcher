@@ -11,6 +11,9 @@ on:
 
 jobs:
   build:
+    # Shell-only build belongs to the shell repo. In the engine repo it
+    # would just be noise (integrated build is lec-engine-build.yml).
+    if: github.repository == 'YI22LEC16/lec-launcher-shell' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
