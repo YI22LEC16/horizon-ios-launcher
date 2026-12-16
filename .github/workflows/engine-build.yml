@@ -45,16 +45,17 @@ jobs:
         working-directory: nclr
         run: |
           python3 - <<'PY'
+          import re
           from pathlib import Path
           f = Path("ios/NCLRDownloadCenter.swift")
           s = f.read_text()
-          old = """        if #available(iOS 27.1, *) {
-              resourceBrowser.toolbarVerticalBehavior(.disabled)
-          } else {
-              resourceBrowser
-          }"""
-          assert old in s, "compat patch anchor not found"
-          f.write_text(s.replace(old, "        resourceBrowser"))
+          pattern = re.compile(
+              r"if #available\(iOS 27\.1, \*\) \{\s*"
+              r"resourceBrowser\.toolbarVerticalBehavior\(\.disabled\)\s*"
+              r"\} else \{\s*resourceBrowser\s*\}")
+          s2, n = pattern.subn("resourceBrowser", s)
+          assert n == 1, f"compat patch applied {n} times"
+          f.write_text(s2)
           print("compat patch applied")
           PY
 
