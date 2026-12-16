@@ -19,3 +19,11 @@ horizon-game = { path = "../../horizon/crates/horizon-game", default-features = 
 opt-level = 2
 debug = false
 strip = "symbols"
+
+# 上游工作区的 [patch.crates-io]（wgpu-hal/naga/libmimalloc-sys 的
+# 上游本地版），我们的 crate 在工作区外，要自己带上同样的指向，
+# 否则编的是 crates.io 原版，接口对不上（如 mi_thread_id）。
+[patch.crates-io]
+wgpu-hal = { path = "../../horizon/third_party/wgpu-hal" }
+naga = { path = "../../horizon/third_party/naga" }
+libmimalloc-sys = { path = "../../horizon/third_party/libmimalloc-sys" }
