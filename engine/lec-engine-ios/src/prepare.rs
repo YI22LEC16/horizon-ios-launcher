@@ -128,8 +128,73 @@ fn open_jar(path: &Path) -> Result<Jar, String> {
     zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+type MemJar = zip::ZipArchive<std::io::Cursor<Vec<u8>>>;
+
+/// 打开服务端游戏 jar。Mojang 下载的 server.jar 是启动器套娃包：
+/// 真正的游戏 jar 在 META-INF/versions/ 里面一层，外层没有 data/。
+/// 直接读外层会读到空数据（曾误报 client/server 不一致）。
+/// 这里按 versions.list 找到内层 jar、校验 SHA-256 后打开它；
+/// 不是套娃包就直接打开文件本身。
+fn open_server_jar(path: &Path) -> Result<MemJar, String> {
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut outer = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let names = jar_names(&outer);
+    if !names.iter().any(|n| n == "META-INF/versions.list") {
+        return Ok(outer);
+    }
+    let list = {
+        let mut member = outer
+            .by_name("META-INF/versions.list")
+            .map_err(|e| e.to_string())?;
+        let mut text = String::new();
+        member
+            .read_to_string(&mut text)
+            .map_err(|e| format!("versions.list: {e}"))?;
+        text
+    };
+    // 每行：sha256 \t 版本 \t 相对路径
+    let mut entries = Vec::new();
+    for line in list.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != 3 {
+            return Err("server jar 的 versions.list 格式不对，文件可能损坏".into());
+        }
+        entries.push((fields[0].to_string(), fields[2].to_string()));
+    }
+    if entries.len() != 1 {
+        return Err("server jar 里应该只有一个游戏 jar，文件可能损坏".into());
+    }
+    let (checksum, relative) = &entries[0];
+    if relative.contains("..") {
+        return Err("server jar 里路径不安全，文件可能损坏".into());
+    }
+    let inner = {
+        let mut member = outer
+            .by_name(&format!("META-INF/versions/{relative}"))
+            .map_err(|_| "server jar 里找不到内层游戏 jar，文件可能损坏".to_string())?;
+        let mut data = Vec::with_capacity(member.size() as usize);
+        member
+            .read_to_end(&mut data)
+            .map_err(|e| format!("内层游戏 jar: {e}"))?;
+        data
+    };
+    let digest: String = Sha256::digest(&inner)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if &digest != checksum {
+        return Err("server jar 内层游戏 jar 校验不过，文件可能损坏".into());
+    }
+    zip::ZipArchive::new(std::io::Cursor::new(inner))
+        .map_err(|e| format!("内层游戏 jar: {e}"))
+}
+
 /// jar 里全部文件名（zip 9 的 file_names 返回 Result，逐个取）。
-fn jar_names(jar: &Jar) -> Vec<String> {
+fn jar_names<R: Read + std::io::Seek>(jar: &zip::ZipArchive<R>) -> Vec<String> {
     jar.file_names()
         .filter_map(|name| name.ok().map(|name| name.into_owned()))
         .collect()
@@ -137,7 +202,7 @@ fn jar_names(jar: &Jar) -> Vec<String> {
 
 /// jar 里某个前缀下的全部 .json，合并成 {"minecraft:<相对路径>": "原文"}。
 /// 这是引擎读的表格式（上游同格式，我们自己实现）。
-fn json_bundle(jar: &mut Jar, prefix: &str) -> Result<Map<String, Value>, String> {
+fn json_bundle<R: Read + std::io::Seek>(jar: &mut zip::ZipArchive<R>, prefix: &str) -> Result<Map<String, Value>, String> {
     let names: Vec<String> = jar_names(jar)
         .into_iter()
         .filter(|name| name.starts_with(prefix) && name.ends_with(".json"))
@@ -314,7 +379,7 @@ fn merge_data_tables(
 ) -> Result<(), String> {
     progress(0.78, "正在合并游戏数据…");
     let mut client = open_jar(client_jar)?;
-    let mut server = open_jar(server_jar)?;
+    let mut server = open_server_jar(server_jar)?;
 
     for (prefix, file) in [
         ("data/minecraft/tags/block/", "block-tags.json"),
@@ -322,6 +387,9 @@ fn merge_data_tables(
         ("data/minecraft/tags/damage_type/", "damage-tags.json"),
     ] {
         let from_server = json_bundle(&mut server, prefix)?;
+        if from_server.is_empty() {
+            return Err(format!("{file} 在 server jar 里没有数据，文件可能损坏"));
+        }
         let from_client = json_bundle(&mut client, prefix)?;
         if from_server != from_client {
             return Err(format!("{file} 在 client/server jar 里不一致，文件可能损坏"));
