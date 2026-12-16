@@ -36,13 +36,15 @@ struct AuroraBackground: View {
     var accent: Color
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.04, green: 0.02, blue: 0.10),
-                         Color(red: 0.10, green: 0.04, blue: 0.22),
-                         Theme.background],
-                startPoint: .top, endPoint: .bottom
-            )
+        // 渐变决定尺寸，椭圆只作 overlay，避免把布局撑宽于屏幕。
+        LinearGradient(
+            colors: [Color(red: 0.04, green: 0.02, blue: 0.10),
+                     Color(red: 0.10, green: 0.04, blue: 0.22),
+                     Theme.background],
+            startPoint: .top, endPoint: .bottom
+        )
+        .overlay {
+            ZStack {
             Ellipse()
                 .fill(accent.opacity(0.55))
                 .frame(width: 420, height: 180)
@@ -61,6 +63,7 @@ struct AuroraBackground: View {
                 .blur(radius: 85)
                 .offset(x: 40, y: 110)
                 .rotationEffect(.degrees(-8))
+            }
         }
         .clipped()
     }

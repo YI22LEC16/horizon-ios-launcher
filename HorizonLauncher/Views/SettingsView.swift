@@ -213,7 +213,7 @@ struct SettingsView: View {
                 Text("\(store.instances.count) / \(store.servers.count) / \(store.installedItems.count)")
                     .foregroundColor(.secondary)
             }
-            Text("本应用是基于开源项目 Horizon（horizon-rust/horizon，LGPL-3.0-or-later）的非官方 iOS 启动器界面。Horizon 是 Minecraft: Java Edition 26.3 的 Rust 重写，目前只有桌面构建；本应用不包含游戏核心，也不分发任何 Mojang 文件。")
+            Text("LEC启动器是我们的全新 iOS 产品，功能与桌面版对齐；游戏核心基于开源项目 Horizon（horizon-rust/horizon，LGPL-3.0-or-later）。Horizon 是 Minecraft: Java Edition 26.3 的 Rust 重写，目前只有桌面构建；本应用不包含游戏核心，也不分发任何 Mojang 文件。")
                 .font(.caption)
                 .foregroundColor(.secondary)
             Text("非官方产品，未经 Mojang 或 Microsoft 批准，也不与之关联。Minecraft 是 Mojang Synergies AB 的商标。版本数据来自 GitHub，内容数据来自 Modrinth，服务器状态来自 api.mcsrvstat.us。")

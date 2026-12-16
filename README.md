@@ -1,7 +1,7 @@
-# Horizon iOS 启动器（非官方）
+# LEC启动器
 
-一个基于开源项目 [Horizon](https://github.com/horizon-rust/horizon)（`horizon-rust/horizon`，
-Minecraft: Java Edition 26.3 的 Rust 重写）的 iOS 启动器界面，用 SwiftUI 编写，
+我们的全新 iOS 启动器产品，功能与桌面版对齐。游戏核心基于开源项目 [Horizon](https://github.com/horizon-rust/horizon)（`horizon-rust/horizon`，
+Minecraft: Java Edition 26.3 的 Rust 重写）。启动器用 SwiftUI 编写，
 无第三方依赖，支持 iPhone 与 iPad（iOS 17+）。
 
 > **非官方产品**，未经 Mojang 或 Microsoft 批准，也不与之关联。

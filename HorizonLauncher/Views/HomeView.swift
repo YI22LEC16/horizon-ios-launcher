@@ -25,6 +25,7 @@ struct HomeView: View {
             }
             .background(Color(uiColor: .systemBackground).ignoresSafeArea())
             .navigationBarHidden(true)
+            .task { await autoSelectLatestVersion() }
             .sheet(isPresented: $showingReadiness) {
                 ReadinessSheet()
                     .environmentObject(store)
@@ -68,7 +69,7 @@ struct HomeView: View {
                 Text("Minecraft 26.3 · Rust 重写")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.white.opacity(0.65))
-                Text("Horizon")
+                Text("LEC启动器")
                     .font(.system(size: 58, weight: .regular, design: .serif))
                     .foregroundColor(.white)
                 Text(heroSubtitle)
@@ -105,6 +106,15 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, minHeight: 300, alignment: .bottomLeading)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.top, 8)
+    }
+
+    /// 未选版本时自动跟随最新 Nightly（与桌面版的自动更新一致）。
+    private func autoSelectLatestVersion() async {
+        guard store.selectedVersionTag == nil, store.settings.autoUpdate else { return }
+        if let releases = try? await GitHubService.fetchReleases(),
+           let nightly = releases.first(where: { $0.channel == "Nightly" }) {
+            store.selectedVersionTag = nightly.tagName
+        }
     }
 
     private var heroSubtitle: String {
