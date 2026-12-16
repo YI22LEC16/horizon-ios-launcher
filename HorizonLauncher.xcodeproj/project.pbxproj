@@ -13,7 +13,7 @@
 		8FE0C488145B97555B7BA3DC /* Services.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E2608787D41C6BBE0A087F /* Services.swift */; };
 		838086257F85A3779D3875E5 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CC291573C4C53EC8FC7976C /* Theme.swift */; };
 		F561F4AC40E7AB1B191ABC79 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F2150E39AD8D17AA4BA72C /* HomeView.swift */; };
-		C8B42A272F7598BC01D9CCD6 /* VersionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 899C1406A09A04D4F1DBF51B /* VersionsView.swift */; };
+		C8B42A272F7598BC01D9CCD6 /* GameSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 899C1406A09A04D4F1DBF51B /* GameSettingsView.swift */; };
 		CBC7D306A5B10AE5D9BC1F66 /* ModsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8494E0E9D3C147F82E66C34D /* ModsView.swift */; };
 		FCEC7A57FAEF0B8E4C0FAA83 /* ServersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F384EAEF8E97C392653A004A /* ServersView.swift */; };
 		0366047E1EAD5CC5EA2D8838 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */; };
@@ -28,7 +28,7 @@
 		E7E2608787D41C6BBE0A087F /* Services.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services.swift; sourceTree = "<group>"; };
 		2CC291573C4C53EC8FC7976C /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		E9F2150E39AD8D17AA4BA72C /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
-		899C1406A09A04D4F1DBF51B /* VersionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersionsView.swift; sourceTree = "<group>"; };
+		899C1406A09A04D4F1DBF51B /* GameSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSettingsView.swift; sourceTree = "<group>"; };
 		8494E0E9D3C147F82E66C34D /* ModsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModsView.swift; sourceTree = "<group>"; };
 		F384EAEF8E97C392653A004A /* ServersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServersView.swift; sourceTree = "<group>"; };
 		4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -52,7 +52,7 @@
 			isa = PBXGroup;
 			children = (
 				E9F2150E39AD8D17AA4BA72C /* HomeView.swift */,
-				899C1406A09A04D4F1DBF51B /* VersionsView.swift */,
+				899C1406A09A04D4F1DBF51B /* GameSettingsView.swift */,
 				8494E0E9D3C147F82E66C34D /* ModsView.swift */,
 				F384EAEF8E97C392653A004A /* ServersView.swift */,
 				4F744F6D6EBF1B44CEF76CC1 /* SettingsView.swift */,
@@ -167,7 +167,7 @@
 				8FE0C488145B97555B7BA3DC /* Services.swift in Sources */,
 				838086257F85A3779D3875E5 /* Theme.swift in Sources */,
 				F561F4AC40E7AB1B191ABC79 /* HomeView.swift in Sources */,
-				C8B42A272F7598BC01D9CCD6 /* VersionsView.swift in Sources */,
+				C8B42A272F7598BC01D9CCD6 /* GameSettingsView.swift in Sources */,
 				CBC7D306A5B10AE5D9BC1F66 /* ModsView.swift in Sources */,
 				FCEC7A57FAEF0B8E4C0FAA83 /* ServersView.swift in Sources */,
 				0366047E1EAD5CC5EA2D8838 /* SettingsView.swift in Sources */,

@@ -155,16 +155,6 @@ struct SettingsView: View {
                 .onChange(of: requireGenuineAccount) { _ in
                     EngineBridge.syncAccountSettings()
                 }
-            if EngineBridge.engineAvailable {
-                Button {
-                    EngineBridge.showEngineSettings()
-                } label: {
-                    Label("引擎设置（正版登录 / 触控布局）",
-                          systemImage: "gearshape.fill")
-                        .foregroundColor(accent)
-                }
-                .listRowBackground(LecPalette.card)
-            }
         } header: {
             Text("账号")
         } footer: {
@@ -204,7 +194,7 @@ struct SettingsView: View {
         } header: {
             Text("游戏偏好")
         } footer: {
-            Text("引擎接入后，这些偏好会直接用上。")
+            Text("引擎接通后，这些偏好会直接用上；现在先保存在本地。")
         }
     }
 
@@ -236,7 +226,7 @@ struct SettingsView: View {
                 Text(AppConfig.launcherVersion).foregroundColor(LecPalette.muted)
             }
             .listRowBackground(LecPalette.card)
-            Text("LEC启动器是我们自己的手机启动器。游戏核心基于开源项目 Horizon 与 NCLR（LGPL-3.0），本应用不分发任何 Mojang 文件。")
+            Text("LEC启动器是我们自己的手机启动器。游戏核心移植自开源项目 Horizon（horizon-rust/horizon，LGPL-3.0），其余从零自写，本应用不分发任何 Mojang 文件。")
                 .font(.caption)
                 .foregroundColor(LecPalette.muted)
                 .listRowBackground(LecPalette.card)

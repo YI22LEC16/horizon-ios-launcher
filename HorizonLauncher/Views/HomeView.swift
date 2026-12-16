@@ -10,10 +10,8 @@ struct HomeView: View {
     @Binding var selectedTab: Int
 
     @State private var showingReadiness = false
+    @State private var showingGame = false
     @State private var launchStatus: String?
-    @State private var showingNewInstance = false
-    @State private var renamingInstance: GameInstance?
-    @State private var editingInstance: GameInstance?
 
     /// 没填昵称时默认叫「用户」。
     private var displayNickname: String {
@@ -31,7 +29,6 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     greetingHeader
                     continueCard
-                    instancesSection
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 10)
@@ -39,36 +36,12 @@ struct HomeView: View {
             }
             .background(LecPalette.background.ignoresSafeArea())
             .navigationBarHidden(true)
+            .fullScreenCover(isPresented: $showingGame) {
+                GameView()
+            }
             .sheet(isPresented: $showingReadiness) {
                 ReadinessSheet()
                     .environmentObject(store)
-            }
-            .onReceive(NotificationCenter.default.publisher(
-                for: Notification.Name("NCLRPrepareProgress"))) { note in
-                launchStatus = note.userInfo?["line"] as? String
-            }
-            .onReceive(NotificationCenter.default.publisher(
-                for: Notification.Name("NCLRPrepareFinished"))) { note in
-                let status = note.userInfo?["status"] as? String
-                launchStatus = status == "资源准备完成" ? nil : status
-            }
-            .sheet(isPresented: $showingNewInstance) {
-                NameEntrySheet(title: "新建实例", placeholder: "实例名称",
-                               confirmTitle: "创建") { name in
-                    store.addInstance(name: name)
-                }
-            }
-            .sheet(item: $renamingInstance) { instance in
-                NameEntrySheet(title: "重命名实例", placeholder: "实例名称",
-                               initialText: instance.name,
-                               confirmTitle: "保存") { name in
-                    store.renameInstance(instance, to: name)
-                }
-            }
-            .sheet(item: $editingInstance) { instance in
-                InstanceEditSheet(instance: instance) { name, colorHex in
-                    store.updateInstance(instance, name: name, colorHex: colorHex)
-                }
             }
         }
     }
@@ -115,7 +88,7 @@ struct HomeView: View {
                 Text("继续游玩")
                     .font(.system(.caption, design: .rounded).weight(.bold))
                     .foregroundColor(.white.opacity(0.85))
-                Text(store.selectedInstance?.name ?? "还没有实例")
+                Text("我的世界")
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                     .lineLimit(1)
@@ -125,8 +98,7 @@ struct HomeView: View {
                     .lineLimit(2)
                 Button {
                     if EngineBridge.engineAvailable {
-                        launchStatus = "正在准备…"
-                        EngineBridge.launchGame()
+                        showingGame = true
                     } else {
                         showingReadiness = true
                     }
@@ -149,123 +121,9 @@ struct HomeView: View {
     }
 
     private var continueDetail: String {
-        "Minecraft 26.3 · 引擎接入中"
+        EngineBridge.engineAvailable ? "Minecraft 26.3 · 引擎已就绪" : "Minecraft 26.3 · 引擎移植中"
     }
 
-    // MARK: - 实例（横滑卡片）
-
-    private var instancesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(title: "我的实例", actionTitle: "新建") {
-                showingNewInstance = true
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
-                    ForEach(store.instances) { instance in
-                        instanceCard(instance)
-                    }
-                    Button {
-                        showingNewInstance = true
-                    } label: {
-                        VStack(spacing: 8) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 22, weight: .bold))
-                            Text("新建")
-                                .font(.system(.caption, design: .rounded).weight(.bold))
-                        }
-                        .foregroundColor(LecPalette.muted)
-                        .frame(width: 92, height: 118)
-                        .background(LecPalette.card.opacity(0.55))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(LecPalette.line, style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 2)
-            }
-        }
-    }
-
-    private func instanceCard(_ instance: GameInstance) -> some View {
-        let isSelected = store.selectedInstance?.id == instance.id
-        return Button {
-            store.selectInstance(instance)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(hex: instance.colorHex).gradient)
-                            .frame(width: 44, height: 44)
-                        Text(String(instance.name.prefix(1)).uppercased())
-                            .font(.system(.title3, design: .rounded).weight(.bold))
-                            .foregroundColor(.white)
-                    }
-                    Spacer()
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(accent)
-                    }
-                }
-                Text(instance.name)
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundColor(LecPalette.ink)
-                    .lineLimit(1)
-                Text(instanceDetail(instance))
-                    .font(.system(.caption, design: .rounded))
-                    .foregroundColor(LecPalette.muted)
-                    .lineLimit(2)
-            }
-            .padding(16)
-            .frame(width: 168, height: 118, alignment: .topLeading)
-            .background(LecPalette.card)
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(isSelected ? accent : LecPalette.line,
-                            lineWidth: isSelected ? 2 : 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                editingInstance = instance
-            } label: {
-                Label("编辑实例", systemImage: "slider.horizontal.3")
-            }
-            Button {
-                renamingInstance = instance
-            } label: {
-                Label("重命名", systemImage: "pencil")
-            }
-            Button(role: .destructive) {
-                store.deleteInstance(instance)
-            } label: {
-                Label("删除实例", systemImage: "trash")
-            }
-        }
-    }
-
-    private func instanceDetail(_ instance: GameInstance) -> String {
-        guard let last = instance.lastPlayedAt else { return "Minecraft 26.3" }
-        return "Minecraft 26.3\n上次游玩 \(Format.relativeDate(last))"
-    }
-
-    private func sectionHeader(title: String, actionTitle: String,
-                               action: @escaping () -> Void) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundColor(LecPalette.ink)
-            Spacer()
-            Button(actionTitle, action: action)
-                .font(.system(.subheadline, design: .rounded).weight(.bold))
-        }
-    }
 }
 
 // MARK: - 开始游戏前的检查（诚实说明现状，不假装启动）
@@ -278,23 +136,19 @@ struct ReadinessSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("还差几步才能真正开玩。游戏核心还没进到手机里，所以现在点开始不会假装启动，先把准备工作看清楚。")
+                    Text("引擎正在我们自己移植中，这个包里还没接上，所以点开始不会假装启动。先把准备工作看清楚。")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
-                    checkRow(done: store.selectedInstance != nil,
-                             title: "游戏实例",
-                             detail: store.selectedInstance.map { "已选择「\($0.name)」" }
-                                ?? "请先在首页新建一个实例")
                     checkRow(done: true,
                              title: "游戏版本",
                              detail: "Minecraft: Java Edition 26.3，随引擎核心固定，不用自己挑。")
                     checkRow(done: false,
                              title: "账号",
-                             detail: "默认用离线账号，正版登录可选。账号入口在「我的」里，引擎接入时一起启用。")
+                             detail: "默认用离线账号，正版登录可选。账号在「我的」里改。")
                     checkRow(done: false,
                              title: "游戏核心",
-                             detail: "还在路上。这是下一步的大事：把引擎核心带到手机上，装进 LEC启动器 里。")
+                             detail: "自己移植中：先修编译卡点，再做到点开始出标题画面。")
                     checkRow(done: false,
                              title: "游戏资源准备",
                              detail: "还没准备。游戏文件要从你自己购买的 Minecraft 26.3 生成，启动器不会分发别人的文件。")
@@ -427,6 +281,57 @@ struct InstanceEditSheet: View {
             .onAppear {
                 name = instance.name
                 colorHex = instance.colorHex
+            }
+        }
+    }
+}
+
+
+// MARK: - 引擎页（横屏，我们自己的界面）
+
+/// 点「开始游戏」进这里：切横屏锁定。资源准备好就真调引擎入口
+/// 出标题画面；没准备好诚实说明，可返回启动器（回竖屏）。
+struct GameView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var status = "准备进入游戏…"
+    @State private var started = false
+
+    var body: some View {
+        ZStack {
+            LecPalette.background.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text("LEC启动器")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundColor(LecPalette.ink)
+                Text(status)
+                    .font(.subheadline)
+                    .foregroundColor(LecPalette.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+                if !started {
+                    Button("返回启动器") {
+                        EngineBridge.exitGame()
+                        dismiss()
+                    }
+                    .font(.headline)
+                }
+            }
+        }
+        .onAppear {
+            _ = EngineBridge.launchGame()
+            if EngineBridge.engineResourcesReady {
+                status = "正在进入标题画面…"
+                started = true
+                // 给界面一帧时间画出来，再在主线程交棒给引擎。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    let code = EngineBridge.startEngine()
+                    started = false
+                    status = code == 2
+                        ? "游戏资源还没准备好，引擎没有启动。"
+                        : "引擎已退出。"
+                }
+            } else {
+                status = "游戏资源还没准备好。资源准备是我们自己移植的下一阶段：从你自己的 Minecraft 26.3 生成，启动器不会分发别人的文件。"
             }
         }
     }

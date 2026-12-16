@@ -1,0 +1,21 @@
+[package]
+name = "lec-engine-ios"
+version = "0.1.0"
+edition = "2021"
+license = "LGPL-3.0-or-later"
+description = "LEC启动器自己的 iOS 引擎入口：把 Horizon 引擎编成静态库，C 接口 lec_engine_* 与外壳说话"
+
+[lib]
+name = "lec_engine_ios"
+crate-type = ["staticlib"]
+
+# CI 布局：仓库根下克隆上游到 horizon/，本 crate 在 engine/lec-engine-ios，
+# 所以上游 crate 路径是 ../../horizon/crates/...。
+# 音频/手柄先关（默认功能关），触控和声音后面我们自己接。
+[dependencies]
+horizon-game = { path = "../../horizon/crates/horizon-game", default-features = false }
+
+[profile.release]
+opt-level = 2
+debug = false
+strip = "symbols"

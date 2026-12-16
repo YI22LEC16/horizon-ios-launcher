@@ -1,73 +1,105 @@
 import Foundation
-import SwiftUI
 import UIKit
 
-/// 外壳与引擎层之间的桥。
+/// 外壳与我们自己引擎入口（lec-engine-ios，C 接口 lec_engine_*）之间的桥。
 ///
-/// 集成构建里，引擎侧入口（NCLR 的 main_l1 machinery）会调用
-/// `LECEngineBridge.setEngineAvailable()` 并把 `makeShellViewController()`
-/// 作为根界面覆盖在引擎启动器之上；点「开始游戏」时外壳发
-/// `LECLaunchGame` 通知，引擎侧走它原有的账号检查 → 资源准备 →
-/// `horizon_ios_run` 流程。纯外壳构建里没人监听，`engineAvailable`
-/// 为 false，首页仍显示诚实的就绪说明。
-@objc(LECEngineBridge)
-final class EngineBridge: NSObject {
+/// 定位：根据 horizon-rust/horizon 开发移植的 iOS 启动器；除必要引擎
+/// 移植外其余从零自写，不照搬其他启动器源码，只借鉴思路。
+///
+/// 引擎静态库接进构建后，`lec_engine_start` 由我们的 Rust 入口 crate
+/// 提供；纯外壳构建里没有引擎库，`engineAvailable` 为 false，首页显示
+/// 诚实状态，不假装启动。方向：启动器竖屏，`gameMode` 为 true 时
+/// LecAppDelegate 只允许横屏。
+enum EngineBridge {
 
+    /// 引擎库是否已接进这个构建（集成构建带 LEC_ENGINE 编译标记）。
+    #if LEC_ENGINE
+    private(set) static var engineAvailable = true
+    #else
     private(set) static var engineAvailable = false
+    #endif
 
-    @objc static func setEngineAvailable() {
+    /// 是否在游戏画面中（决定横竖屏锁定）。
+    private(set) static var gameMode = false
+
+    static func setEngineAvailable() {
         engineAvailable = true
+        ensureDirectories()
         syncAccountSettings()
         ensureOfflineProfile()
-        syncModsToEngine()
     }
 
-    /// 集成构建的根界面：我们自己的 SwiftUI 外壳。
-    @objc static func makeShellViewController() -> UIViewController {
-        // Called from the engine entry on the main thread.
-        MainActor.assumeIsolated { makeShellViewControllerOnMain() }
-    }
-
-    @MainActor
-    private static func makeShellViewControllerOnMain() -> UIViewController {
-        let store = AppStore()
-        let themeRaw = UserDefaults.standard.string(forKey: "lec.theme")
-            ?? LecThemeChoice.ember.rawValue
-        let theme = LecThemeChoice(rawValue: themeRaw) ?? .ember
-        let root = RootView()
-            .environmentObject(store)
-            .environment(\.lecAccent, theme.color)
-            .preferredColorScheme(.dark)
-            .tint(theme.color)
-        let host = UIHostingController(rootView: root)
-        host.view.backgroundColor = UIColor(red: 0.09, green: 0.05, blue: 0.03, alpha: 1)
-        return host
+    /// 启动器先把目录建好：horizon-mods 不等资源下载，导入直接放进去。
+    static func ensureDirectories() {
+        let fm = FileManager.default
+        for name in ["horizon-mods", "account", "saves"] {
+            try? fm.createDirectory(
+                at: documents.appendingPathComponent(name, isDirectory: true),
+                withIntermediateDirectories: true)
+        }
     }
 
     // MARK: - 启动
 
-    /// 点「开始游戏」：先把账号/模组对齐到引擎期望的位置，再通知引擎侧启动。
-    static func launchGame() {
+    /// 点「开始游戏」：对齐账号后切横屏，交棒给我们的引擎入口。
+    /// 返回给用户看的状态文案（诚实，不假装）。
+    @discardableResult
+    static func launchGame() -> String {
+        ensureDirectories()
         syncAccountSettings()
         ensureOfflineProfile()
-        syncModsToEngine()
-        NotificationCenter.default.post(name: Notification.Name("LECLaunchGame"),
-                                        object: nil)
+        guard engineAvailable else {
+            return "引擎移植中：标题画面里程碑还没到这个包里"
+        }
+        setGameMode(true)
+        return "正在进入游戏…"
     }
 
-    /// 打开引擎侧的设置界面（正版登录、触控布局、下载中心等功能入口）。
-    static func showEngineSettings() {
-        NotificationCenter.default.post(name: Notification.Name("LECShowEngineUI"),
-                                        object: nil)
+    /// 资源是否已准备好（问我们自己的引擎入口）。
+    static var engineResourcesReady: Bool {
+        #if LEC_ENGINE
+        return lec_engine_resources_ready(documents.path) == 1
+        #else
+        return resourcesReady
+        #endif
     }
 
-    // MARK: - 账号
+    /// 真进引擎：主线程调用 lec_engine_start，阻塞到引擎退出。
+    /// 返回 2 = 资源没准备好（引擎没启动），0 = 引擎已退出。
+    static func startEngine() -> Int32 {
+        ensureDirectories()
+        syncAccountSettings()
+        ensureOfflineProfile()
+        #if LEC_ENGINE
+        return lec_engine_start(documents.path, playerName)
+        #else
+        return 2
+        #endif
+    }
+
+    static func exitGame() {
+        setGameMode(false)
+    }
+
+    private static func setGameMode(_ on: Bool) {
+        gameMode = on
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            scene.requestGeometryUpdate(
+                .iOS(interfaceOrientations: on ? .landscape : .portrait))
+            scene.windows.first?.rootViewController?
+                .setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
+    }
+
+    // MARK: - 账号（离线默认，正版可选）
 
     static var requireGenuineAccount: Bool {
         UserDefaults.standard.bool(forKey: "lec.requireGenuineAccount")
     }
 
-    /// 离线游戏名：引擎要求英文/数字/下划线、≤16 字符，昵称「用户」不能直接用。
+    /// 离线游戏名：英文/数字/下划线、≤16 字符，昵称「用户」不能直接用。
     static var playerName: String {
         let raw = UserDefaults.standard.string(forKey: "lec.playerName") ?? ""
         return isValidPlayerName(raw) ? raw : "Player"
@@ -80,8 +112,6 @@ final class EngineBridge: NSObject {
         return name.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 
-    /// 把「必须使用正版账户」开关写到引擎读的 account-settings.json。
-    /// 默认关 = 允许离线账号（用户定的方案）。
     static func syncAccountSettings() {
         let json = "{\n  \"必须使用正版账户\": \(requireGenuineAccount ? "true" : "false")\n}\n"
         try? json.write(to: documents.appendingPathComponent("account-settings.json"),
@@ -90,7 +120,6 @@ final class EngineBridge: NSObject {
 
     /// 确保有一个启用的离线账号文件（Documents/account/*.json，
     /// 格式 name/uuid/skin/cape/slim/active，与用户给的示例一致）。
-    /// 已有启用账号时只更新名字，不动皮肤/披风。
     static func ensureOfflineProfile() {
         let dir = documents.appendingPathComponent("account", isDirectory: true)
         let fm = FileManager.default
@@ -126,53 +155,26 @@ final class EngineBridge: NSObject {
         }
     }
 
-    // MARK: - 模组
-
-    /// 把外壳导入的模组（Documents/Mods）同步到引擎读的
-    /// Documents/horizon-mods，尊重开关：启用的复制过去，关掉的移除。
-    static func syncModsToEngine() {
-        let fm = FileManager.default
-        let source = documents.appendingPathComponent("Mods", isDirectory: true)
-        let target = documents.appendingPathComponent("horizon-mods", isDirectory: true)
-        try? fm.createDirectory(at: source, withIntermediateDirectories: true)
-        try? fm.createDirectory(at: target, withIntermediateDirectories: true)
-
-        var enabled: [String: Bool] = [:]
-        if let data = try? Data(contentsOf: source.appendingPathComponent("mods.json")),
-           let meta = (try? JSONSerialization.jsonObject(with: data))
-                as? [String: [String: Any]] {
-            for (name, record) in meta {
-                enabled[name] = (record["enabled"] as? Bool) ?? true
-            }
-        }
-
-        let files = (try? fm.contentsOfDirectory(at: source,
-                        includingPropertiesForKeys: nil)) ?? []
-        for file in files {
-            let ext = file.pathExtension.lowercased()
-            guard ext == "hmod" || ext == "zip" else { continue }
-            let destination = target.appendingPathComponent(file.lastPathComponent)
-            if enabled[file.lastPathComponent] ?? true {
-                if fm.fileExists(atPath: destination.path) {
-                    try? fm.removeItem(at: destination)
-                }
-                try? fm.copyItem(at: file, to: destination)
-            } else if fm.fileExists(atPath: destination.path) {
-                try? fm.removeItem(at: destination)
-            }
-        }
-    }
-
     // MARK: - 状态
 
-    /// 游戏资源是否已在设备上准备好。
+    /// 游戏资源是否已在设备上准备好（我们自己的资源准备流程写入标记）。
     static var resourcesReady: Bool {
-        let resources = documents.appendingPathComponent("horizon-client/26.3")
-        return FileManager.default.fileExists(
-            atPath: resources.appendingPathComponent("horizon-resources.json").path)
+        FileManager.default.fileExists(
+            atPath: documents.appendingPathComponent(
+                "horizon-client/26.3/horizon-resources.json").path)
     }
 
-    private static var documents: URL {
+    static var documents: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 }
+
+#if LEC_ENGINE
+// 我们自己的引擎入口 C 接口（engine/lec-engine-ios）。
+@_silgen_name("lec_engine_resources_ready")
+func lec_engine_resources_ready(_ gameDir: UnsafePointer<CChar>) -> Int32
+
+@_silgen_name("lec_engine_start")
+func lec_engine_start(_ gameDir: UnsafePointer<CChar>,
+                      _ playerName: UnsafePointer<CChar>) -> Int32
+#endif

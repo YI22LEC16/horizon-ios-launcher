@@ -98,7 +98,7 @@ struct ModsView: View {
                 Text("导入模组")
                     .font(.system(.headline, design: .rounded))
                     .foregroundColor(LecPalette.ink)
-                Text("支持 .hmod / .zip 的 WASM 模组，同名会覆盖。也可以在「文件」App 里把模组放进 LEC启动器/Mods 文件夹。导入后在下方开关启用，进游戏时自动加载。")
+                Text("支持 .hmod / .zip 的 WASM 模组，同名会覆盖。也可以在「文件」App 里把模组放进 LEC启动器/horizon-mods 文件夹。导入后在下方开关启用，进游戏时自动加载。")
                     .font(.caption)
                     .foregroundColor(LecPalette.muted)
             }
@@ -381,7 +381,8 @@ struct ImportedMod: Identifiable {
 }
 
 /// 已导入模组的存放与开关状态。
-/// 文件复制到沙盒 Documents/Mods/，开关和导入时间记在同目录 mods.json。
+/// 文件直接复制到引擎读的 Documents/horizon-mods/（启动器提前建好，
+/// 不等资源下载），开关和导入时间记在同目录 mods.json。
 final class ImportedModsStore: ObservableObject {
     @Published private(set) var mods: [ImportedMod] = []
 
@@ -395,7 +396,7 @@ final class ImportedModsStore: ObservableObject {
     private var modsDirectory: URL {
         let documents = FileManager.default.urls(for: .documentDirectory,
                                                  in: .userDomainMask)[0]
-        return documents.appendingPathComponent("Mods", isDirectory: true)
+        return documents.appendingPathComponent("horizon-mods", isDirectory: true)
     }
 
     private var metaURL: URL {
@@ -403,14 +404,32 @@ final class ImportedModsStore: ObservableObject {
     }
 
     init() {
-        // 启动时就建好 Documents/Mods，配合文件共享，
-        // 用户能在「文件」App 里直接把 .hmod 放进 LEC启动器/Mods。
-        try? FileManager.default.createDirectory(
-            at: modsDirectory, withIntermediateDirectories: true)
+        // 启动时就建好 Documents/horizon-mods，配合文件共享，
+        // 用户能在「文件」App 里直接把 .hmod 放进 LEC启动器/horizon-mods。
+        let fm = FileManager.default
+        try? fm.createDirectory(at: modsDirectory, withIntermediateDirectories: true)
+        migrateLegacyModsDirectory()
         load()
     }
 
-    /// 把选中的文件复制进 Documents/Mods/，同名覆盖。返回文件名。
+    /// 旧版模组在 Documents/Mods，一次性搬到 horizon-mods，不丢用户文件。
+    private func migrateLegacyModsDirectory() {
+        let fm = FileManager.default
+        let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let legacy = documents.appendingPathComponent("Mods", isDirectory: true)
+        guard legacy.path != modsDirectory.path,
+              let files = try? fm.contentsOfDirectory(
+                at: legacy, includingPropertiesForKeys: nil) else { return }
+        for file in files where ["hmod", "zip", "json"].contains(
+            file.pathExtension.lowercased()) {
+            let destination = modsDirectory.appendingPathComponent(file.lastPathComponent)
+            if !fm.fileExists(atPath: destination.path) {
+                try? fm.copyItem(at: file, to: destination)
+            }
+        }
+    }
+
+    /// 把选中的文件复制进 Documents/horizon-mods/，同名覆盖。返回文件名。
     func importFile(from source: URL) throws -> String {
         let ext = source.pathExtension.lowercased()
         guard ext == "hmod" || ext == "zip" else {

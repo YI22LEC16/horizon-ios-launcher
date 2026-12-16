@@ -1,196 +1,146 @@
-name: LEC launcher + engine build
+name: LEC launcher + own engine build
 
-# Phase 2: LEC启动器 shell (latest, from this repo) grafted onto the NCLR
-# engine layer. NCLR is cloned in CI at a pinned commit, never vendored;
-# ci/overlay_lec.py installs our SwiftUI shell as the visible root UI and
-# keeps NCLR account/resource/touch/launch machinery underneath.
-# Packaging calls ios/build.sh directly with our name/bundle/icon.
+# LEC启动器自己移植：克隆上游 Horizon（固定版）→ 打我们自己的补丁
+# （engine/patches）→ 探针全绿 → 编我们自己的入口静态库
+# （engine/lec-engine-ios）→ 接进外壳出 IPA。
+# NCLR/TouchController 只借鉴思路，无代码/UI 照搬。
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'engine/**'
+      - '.github/workflows/lec-engine-build.yml'
 
 permissions:
   contents: read
 
 env:
-  NCLR_REPO: https://github.com/NativeCraftLauncherRust/NCLR.git
-  NCLR_COMMIT: b4b72abbc82d4123b75f3958885706b554c9326a
+  HORIZON_REPO: https://github.com/horizon-rust/horizon.git
+  HORIZON_COMMIT: 9be63b552abe16ce947a5dfca1288573d934bd72
+  CARGO_TERM_COLOR: never
 
 jobs:
-  engine:
+  build:
+    if: github.repository == 'YI22LEC16/horizon-ios-launcher' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
-      - name: Show Xcode
-        run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-
-      - name: Clone NCLR at pinned commit
+      - name: Clone upstream Horizon at pinned commit
         run: |
           set -euxo pipefail
-          git init nclr
-          cd nclr
-          git remote add origin "$NCLR_REPO"
-          git fetch --depth 1 origin "$NCLR_COMMIT"
+          git init horizon
+          cd horizon
+          git remote add origin "$HORIZON_REPO"
+          git fetch --depth 1 origin "$HORIZON_COMMIT"
           git checkout FETCH_HEAD
-          git log -1 --oneline
+          git log -1 --format='%H %s'
 
-      # Their UI uses an iOS 27.1-only SwiftUI API (guarded by #available,
-      # but unknown to the Xcode 26 SDK on GitHub runners). Drop that one
-      # call for our build; engine code is untouched.
-      - name: Compat patch for Xcode 26 SDK (drop iOS 27.1 API call)
-        working-directory: nclr
+      - name: Apply our own patches
         run: |
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-          f = Path("ios/NCLRDownloadCenter.swift")
-          s = f.read_text()
-          pattern = re.compile(
-              r"if #available\(iOS 27\.1, \*\) \{\s*"
-              r"resourceBrowser\.toolbarVerticalBehavior\(\.disabled\)\s*"
-              r"\} else \{\s*resourceBrowser\s*\}")
-          s2, n = pattern.subn("resourceBrowser", s)
-          assert n == 1, f"compat patch applied {n} times"
-          f.write_text(s2)
-          print("compat patch applied")
-          PY
-          # compile-app-icon.sh hard-requires Xcode 27 (Icon Composer).
-          # On Xcode 26 use the legacy PNG icons already declared in
-          # Info-launcher.plist instead.
-          cat > ios/compile-app-icon.sh <<'SH'
-          #!/bin/bash
-          set -euo pipefail
-          APP="$1"; ICON_DIR="$3"
-          cp "$ICON_DIR/BrandIcon.png" "$APP/"
-          cp "$ICON_DIR"/AppIcon*.png "$APP/"
-          echo "Installed legacy PNG app icons"
-          SH
-          chmod +x ios/compile-app-icon.sh
-          # Xcode 27 lipo accepts `lipo -verify_arch arm64 file`;
-          # Xcode 26 wants `lipo file -verify_arch arm64`.
-          python3 - <<'PY'
-          from pathlib import Path
-          f = Path("scripts/verify-launcher-ipa.sh")
-          s = f.read_text()
-          s = s.replace('xcrun lipo -verify_arch "$ARCH" "$EXECUTABLE"',
-                        'xcrun lipo "$EXECUTABLE" -verify_arch "$ARCH"')
-          s = s.replace('xcrun lipo -verify_arch "$ARCH" "$library"',
-                        'xcrun lipo "$library" -verify_arch "$ARCH"')
-          f.write_text(s)
-          print("lipo compat patch applied")
-          PY
+          set -euxo pipefail
+          cd horizon
+          for p in ../engine/patches/*.patch; do
+            echo "== $p"
+            git apply "$p"
+          done
+          git diff --stat
 
-      - name: Restore cargo cache
-        id: cargo-cache
-        uses: actions/cache/restore@v4
+      - name: Cache cargo
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ${{ runner.temp }}/cargo-target
-          key: engine-${{ env.NCLR_COMMIT }}-v1
+            engine-target
+          key: lec-own-engine-${{ env.HORIZON_COMMIT }}-${{ hashFiles('engine/patches/*.patch', 'engine/lec-engine-ios/Cargo.toml') }}
+          restore-keys: |
+            lec-own-engine-
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust stable with iOS target
+        uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
-          targets: aarch64-apple-ios, wasm32-unknown-unknown
+          targets: aarch64-apple-ios
 
-      - name: Prepare Horizon (pinned upstream + iOS port overlay)
-        working-directory: nclr
+      - name: Probe ladder with patches (must be all green)
+        working-directory: horizon
         env:
-          HORIZON_DIR: ${{ runner.temp }}/horizon
-        run: bash scripts/prepare-horizon.sh
-
-      - name: Apply complete NclRf ABI 1 series
-        working-directory: nclr
-        env:
-          HORIZON_DIR: ${{ runner.temp }}/horizon
-        run: python3 scripts/apply-nclrf.py
-
-      # prepare-horizon re-extracts/copies sources every run, so their
-      # mtimes are always newer than cached artifacts and cargo would
-      # rebuild everything. Backdate sources so the cache can hit.
-      - name: Backdate engine sources for cargo cache
-        env:
-          HORIZON_DIR: ${{ runner.temp }}/horizon
+          CARGO_TARGET_DIR: ${{ github.workspace }}/engine-target
         run: |
-          find "$HORIZON_DIR" \( -name '*.rs' -o -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name 'build.rs' \) -exec touch -t 202001010000 {} +
+          mkdir -p ../probe-logs
+          : > ../probe-logs/summary.txt
+          CRATES="horizon-core horizon-simd horizon-protocol horizon-command \
+                  horizon-items horizon-world horizon-client-core horizon-assets \
+                  horizon-client-input horizon-client-render horizon-client-lib \
+                  horizon-client horizon-platform horizon-threads \
+                  horizon-mod-wasm horizon-narrator horizon-prepare horizon-game"
+          fail=0
+          for crate in $CRATES; do
+            if cargo check --locked -p "$crate" --no-default-features \
+                 --target aarch64-apple-ios \
+                 > "../probe-logs/$crate.log" 2>&1; then
+              echo "PASS $crate" | tee -a ../probe-logs/summary.txt
+            else
+              echo "FAIL $crate" | tee -a ../probe-logs/summary.txt
+              grep -m 8 -E '^error(\[|:)' "../probe-logs/$crate.log" | sed 's/^/    /' | tee -a ../probe-logs/summary.txt || true
+              fail=1
+            fi
+          done
+          cat ../probe-logs/summary.txt
+          exit $fail
 
-      - name: Build iOS static library (horizon-ios)
+      - name: Build our engine static library
         env:
-          HORIZON_DIR: ${{ runner.temp }}/horizon
-          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
-        run: |
-          set -euxo pipefail
-          cd "$HORIZON_DIR"
-          IPHONEOS_DEPLOYMENT_TARGET=15.0 \
-            cargo build -p horizon-ios --target aarch64-apple-ios --profile fast
-          ls -lh "$CARGO_TARGET_DIR/aarch64-apple-ios/fast/libhorizon_ios.a"
-
-      - name: Build WASM smoke package
-        working-directory: nclr
-        env:
-          HORIZON_DIR: ${{ runner.temp }}/horizon
-          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/engine-target
         run: |
           set -euxo pipefail
-          cargo +1.100.0 build --manifest-path "$HORIZON_DIR/Cargo.toml" \
-            --target-dir "$CARGO_TARGET_DIR" --profile fast -p cargo-horizon-mod
-          HORIZON_DIR="$HORIZON_DIR" TOOL="$CARGO_TARGET_DIR/fast/cargo-horizon-mod" \
-            bash scripts/build-wasm-smoke.sh
+          cargo build --release --target aarch64-apple-ios \
+            --manifest-path engine/lec-engine-ios/Cargo.toml
+          ls -lh engine-target/aarch64-apple-ios/release/liblec_engine_ios.a
+          nm engine-target/aarch64-apple-ios/release/liblec_engine_ios.a 2>/dev/null | grep -E ' T _lec_engine_' | head
 
-      - name: Save cargo cache
-        if: always() && steps.cargo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+      - name: Build shell with engine linked
+        run: |
+          set -euxo pipefail
+          LIB="$GITHUB_WORKSPACE/engine-target/aarch64-apple-ios/release/liblec_engine_ios.a"
+          xcodebuild \
+            -project HorizonLauncher.xcodeproj \
+            -scheme HorizonLauncher \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) LEC_ENGINE' \
+            OTHER_LDFLAGS="-force_load $LIB -framework Metal -framework QuartzCore -framework UIKit -framework Foundation -framework Security -framework SystemConfiguration -framework AVFoundation -framework AudioToolbox -framework CoreAudio -framework GameController -framework CoreGraphics -framework ImageIO -framework CoreText -framework CFNetwork -lc++ -liconv -lresolv -lz" \
+            build
+
+      - name: Package unsigned IPA and verify
+        run: |
+          set -euxo pipefail
+          APP=$(find build -name 'HorizonLauncher.app' -type d | head -1)
+          echo "Found: $APP"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$APP/Info.plist" || true
+          # 不许有借来的界面字样、不许带 Mojang 文件
+          if strings "$APP/HorizonLauncher" | grep -i 'nclr'; then echo 'FOUND NCLR STRING'; exit 1; fi
+          if find "$APP" -name '*.jar' -o -name 'ship.hzr3' | grep .; then echo 'FOUND MOJANG FILE'; exit 1; fi
+          strings "$APP/HorizonLauncher" | grep -c 'lec_engine' || true
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qr LECLauncher-unsigned.ipa Payload
+          ls -lh LECLauncher-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ${{ runner.temp }}/cargo-target
-          key: engine-${{ env.NCLR_COMMIT }}-v1
-
-      - name: Overlay LEC shell onto NCLR
-        run: |
-          python3 ci/overlay_lec.py nclr HorizonLauncher
-          ls nclr/ios/lec/
-
-      - name: Package LEC launcher IPA (no Mojang assets)
-        working-directory: nclr
-        env:
-          HORIZON_DIR: ${{ runner.temp }}/horizon
-          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
-          # Their SwiftUI uses iOS 16+ toolbar builders; Xcode 26 enforces
-          # availability against the deployment target (theirs is 15.0).
-          IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-          PROFILE: fast
-          RESOURCE_DIR: ""
-          SHIP_BUNDLE: ""
-          APP_NAME: LECLauncher
-          DISPLAY_NAME: LEC启动器
-          BUNDLE_ID: com.lec.launcher
-          IPA_NAME: LECLauncher-engine-unsigned.ipa
-          INFO_PLIST: ${{ github.workspace }}/nclr/ios/Info-launcher.plist
-          ICON_DIR: ${{ github.workspace }}/nclr/ios/lec-icons
-          BUILD_DIR: ${{ github.workspace }}/nclr/build-lec
-          DIST_DIR: ${{ github.workspace }}/nclr/dist
-        run: bash ios/build.sh
-
-      - name: Summarize artifact
-        working-directory: nclr
-        run: |
-          set -euxo pipefail
-          ls -lh dist/
-          shasum -a 256 dist/*.ipa
-          cat dist/*.manifest.json
+          name: lec-own-engine-probe-logs
+          path: probe-logs/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lec-launcher-engine-unsigned
-          path: |
-            nclr/dist/*.ipa
-            nclr/dist/*.manifest.json
-          if-no-files-found: error
+          name: LECLauncher-unsigned-ipa
+          path: LECLauncher-unsigned.ipa
