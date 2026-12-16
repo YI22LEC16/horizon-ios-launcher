@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 版本：GitHub Releases 实时列表（Nightly / 正式版 / 启动器），
-/// 可选择版本并查看更新日志。资产为桌面构建，iOS 不下载执行。
+/// 版本：挑一个你想跟的版本，看更新日志。
 struct VersionsView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.lecAccent) private var accent
 
     @State private var releases: [GitHubRelease] = []
     @State private var isLoading = false
@@ -40,6 +40,7 @@ struct VersionsView: View {
                     releaseList
                 }
             }
+            .background(LecPalette.background.ignoresSafeArea())
             .navigationTitle("版本")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -75,7 +76,7 @@ struct VersionsView: View {
                 Section {
                     HStack {
                         Image(systemName: "pin.fill")
-                            .foregroundColor(Theme.accent(store.settings.accent))
+                            .foregroundColor(accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("当前选择").font(.caption).foregroundColor(.secondary)
                             Text(selected).font(.headline)
@@ -84,6 +85,7 @@ struct VersionsView: View {
                         Button("清除") { store.selectedVersionTag = nil }
                             .font(.subheadline)
                     }
+                    .listRowBackground(LecPalette.card)
                 }
             }
 
@@ -95,11 +97,14 @@ struct VersionsView: View {
                     } label: {
                         releaseRow(release)
                     }
+                    .listRowBackground(LecPalette.card)
                 }
             } footer: {
-                Text("数据来自 GitHub Releases（\(AppConfig.repoSlug)）。所有构建均为 Windows / macOS / Linux 桌面版，尚无 iOS 构建；此处选择版本仅作跟踪，iOS 不能下载并运行这些文件。")
+                Text("版本数据来自 GitHub（\(AppConfig.repoSlug)）。挑好的版本会记在这里，游戏核心到位后就用它开玩。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(LecPalette.background)
         .refreshable { await load() }
     }
 
@@ -132,8 +137,8 @@ struct VersionsView: View {
 
     private func channelColor(_ channel: String) -> Color {
         switch channel {
-        case "Nightly": return .purple
-        case "启动器": return .blue
+        case "Nightly": return Color(hex: "#F97316")
+        case "启动器": return Color(hex: "#38BDF8")
         default: return .green
         }
     }
@@ -143,7 +148,7 @@ struct VersionsView: View {
         errorMessage = nil
         do {
             releases = try await GitHubService.fetchReleases()
-            // 自动更新开启且尚未选择时，默认选中最新 Nightly（与桌面版行为一致）。
+            // 自动跟随开启且尚未选择时，默认选中最新 Nightly。
             if store.settings.autoUpdate, store.selectedVersionTag == nil,
                let nightly = releases.first(where: { $0.channel == "Nightly" }) {
                 store.selectedVersionTag = nightly.tagName
@@ -166,7 +171,7 @@ struct ReleaseDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Badge(text: release.channel,
-                              color: release.channel == "Nightly" ? .purple : .green)
+                              color: release.channel == "Nightly" ? Color(hex: "#F97316") : .green)
                         if release.prerelease {
                             Badge(text: "预发布", color: .orange)
                         }
@@ -205,7 +210,7 @@ struct ReleaseDetailView: View {
 
                 if !release.assets.isEmpty {
                     Divider()
-                    Text("构建文件（桌面平台）")
+                    Text("构建文件")
                         .font(.headline)
                     ForEach(release.assets) { asset in
                         HStack {
@@ -222,7 +227,7 @@ struct ReleaseDetailView: View {
                             Spacer()
                         }
                     }
-                    Text("这些文件面向 Windows / macOS / Linux，iOS 无法运行，因此不在此处下载。")
+                    Text("这些文件是给电脑的，手机上用不了，所以不在这里下载。")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

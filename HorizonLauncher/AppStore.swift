@@ -42,7 +42,7 @@ final class AppStore: ObservableObject {
     func addInstance(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let palette = ["#7C3AED", "#2563EB", "#0D9488", "#16A34A", "#D97706", "#DB2777"]
+        let palette = ["#F97316", "#F59E0B", "#2DD4A8", "#38BDF8", "#FB7185", "#A3E635"]
         let instance = GameInstance(
             name: trimmed,
             colorHex: palette[instances.count % palette.count]
@@ -156,7 +156,7 @@ final class AppStore: ObservableObject {
     }
 
     private func seedDefaults() {
-        let main = GameInstance(name: "Horizon", colorHex: "#7C3AED")
+        let main = GameInstance(name: "我的世界", colorHex: "#F97316")
         instances = [main]
         selectedInstanceID = main.id
         servers = [ServerEntry(name: "Horizon 官方服务器",

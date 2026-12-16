@@ -66,7 +66,7 @@ struct GitHubRelease: Identifiable, Decodable {
         case htmlURL = "html_url"
     }
 
-    /// 通道判定与桌面启动器一致：nightly 为每夜构建，launcher@ 为启动器自身，
+    /// 通道判定：nightly 为每夜构建，launcher@ 为启动器自身，
     /// 其余为正式版本。
     var channel: String {
         let tag = tagName.lowercased()
@@ -148,7 +148,7 @@ private struct ModrinthSearchResponse: Decodable {
 enum ModrinthService {
     static func search(query: String, kind: ModKind) async throws -> [ModrinthHit] {
         var components = URLComponents(string: "https://api.modrinth.com/v2/search")!
-        // facets 形如 [["project_type:mod"]]，与桌面启动器的 Modrinth 搜索一致。
+        // facets 形如 [["project_type:mod"]]。
         let facets = "[[\"project_type:\(kind.rawValue)\"]]"
         components.queryItems = [
             URLQueryItem(name: "query", value: query),

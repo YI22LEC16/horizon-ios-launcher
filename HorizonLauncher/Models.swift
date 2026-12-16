@@ -2,11 +2,11 @@ import Foundation
 
 // MARK: - 本地数据模型（全部 Codable，持久化为 JSON，见 AppStore）
 
-/// 一个游戏实例：独立的世界、选项与内容包集合，对应桌面启动器的 Instances。
+/// 一个游戏实例：独立的世界、选项与内容包集合。
 struct GameInstance: Identifiable, Codable, Equatable {
     var id: UUID
     var name: String
-    /// 图标色（十六进制，如 "#7C3AED"），对应桌面版的实例图标颜色。
+    /// 图标色（十六进制，如 "#F97316"）。
     var colorHex: String
     /// 该实例固定使用的版本 tag；nil 表示跟随启动器所选版本。
     var pinnedVersionTag: String?
@@ -17,7 +17,7 @@ struct GameInstance: Identifiable, Codable, Equatable {
 
     init(id: UUID = UUID(),
          name: String,
-         colorHex: String = "#7C3AED",
+         colorHex: String = "#F97316",
          pinnedVersionTag: String? = nil,
          worlds: [WorldItem] = [],
          totalPlayMinutes: Int = 0,
@@ -52,7 +52,7 @@ struct WorldItem: Identifiable, Codable, Equatable {
     }
 }
 
-/// 多人游戏服务器列表中的一条（对应桌面版的 servers.dat 列表）。
+/// 服务器列表中的一条。
 struct ServerEntry: Identifiable, Codable, Equatable {
     var id: UUID
     var name: String
@@ -92,13 +92,13 @@ enum AppearanceChoice: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// 强调色，与桌面启动器的配色选项一致（默认 Horizon 紫）。
+/// 旧版强调色（保留字段以兼容已保存的数据，界面改用个性化主题色）。
 enum AccentChoice: String, Codable, CaseIterable, Identifiable {
     case violet, blue, teal, green, amber, red, pink
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .violet: return "Horizon 紫"
+        case .violet: return "紫"
         case .blue: return "蓝"
         case .teal: return "青"
         case .green: return "绿"
@@ -148,7 +148,7 @@ struct LauncherSettings: Codable, Equatable {
     /// 渲染距离（区块），对应游戏的 render-distance。
     var renderDistance: Double = 12
     var graphicsPreset: GraphicsPreset = .balanced
-    /// 附加游戏参数（桌面版 game_args 的对应项，核心接入后生效）。
+    /// 附加游戏参数（核心到位后生效）。
     var extraGameArgs: String = ""
 }
 
@@ -174,11 +174,10 @@ enum AppConfig {
     static let officialServerAddress = "play.playhorizon.dev"
 
     /// Microsoft 登录所需的 Azure 应用 Client ID。
-    /// 桌面启动器在构建时注入 HORIZON_MSA_CLIENT_ID；iOS 版需要 Horizon 官方
-    /// 为本应用注册（或授权复用）一个 Client ID 后填到这里，登录流程才能启用。
-    /// 留空时账户区只显示说明，不提供离线账号（与桌面版策略一致）。
+    /// Microsoft 登录所需的 Azure 应用 Client ID，填到这里登录流程才能启用。
+    /// 留空时账户区只显示说明，不提供离线账号。
     static let microsoftClientID = ""
 
-    static let launcherVersion = "0.1.0"
-    static let userAgent = "HorizonLauncher-iOS/\(launcherVersion) (unofficial; +https://github.com/horizon-rust/horizon)"
+    static let launcherVersion = "0.2.0"
+    static let userAgent = "LECLauncher-iOS/\(launcherVersion)"
 }

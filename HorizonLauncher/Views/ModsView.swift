@@ -1,8 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 模组：Modrinth 实时搜索（模组/整合包/资源包/光影/数据包），
-/// 加入本地库保存元数据。文件下载与加载待游戏核心接入 iOS 后启用。
+/// 模组：逛 Modrinth，把喜欢的收进自己的本地库。
 struct ModsView: View {
     @EnvironmentObject private var store: AppStore
 
@@ -27,6 +26,7 @@ struct ModsView: View {
 
                 content
             }
+            .background(LecPalette.background.ignoresSafeArea())
             .navigationTitle("模组")
             .searchable(text: $query, prompt: "搜索 Modrinth…")
             .toolbar {
@@ -84,12 +84,15 @@ struct ModsView: View {
                 Section {
                     ForEach(hits) { hit in
                         hitRow(hit)
+                            .listRowBackground(LecPalette.card)
                     }
                 } footer: {
-                    Text("数据来自 Modrinth 公开 API。「加入库」仅保存条目信息；文件下载、校验与加载将在游戏核心接入 iOS 后启用，届时与桌面版一样校验 SHA-512。")
+                    Text("数据来自 Modrinth。「加入库」先把条目收好；文件下载和加载等游戏核心到位后启用。")
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(LecPalette.background)
             .refreshable { await search() }
         }
     }

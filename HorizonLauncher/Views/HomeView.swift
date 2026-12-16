@@ -1,9 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// 首页 / Play：极光英雄区、实例与世界管理、Play 就绪检查。
+/// 首页：属于你自己的小看板——问候、继续游玩、世界、快捷入口。
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.lecAccent) private var accent
+    @AppStorage("lec.nickname") private var nickname = "LEC"
+    @AppStorage("lec.theme") private var themeRaw = LecThemeChoice.ember.rawValue
+    @Binding var selectedTab: Int
 
     @State private var showingReadiness = false
     @State private var showingNewInstance = false
@@ -11,19 +15,25 @@ struct HomeView: View {
     @State private var editingInstance: GameInstance?
     @State private var showingNewWorld = false
 
+    private var theme: LecThemeChoice {
+        LecThemeChoice(rawValue: themeRaw) ?? .ember
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
-                    hero
-                    instancesSection
+                VStack(alignment: .leading, spacing: 24) {
+                    greetingHeader
+                    continueCard
+                    quickActions
                     worldsSection
-                    librarySummary
+                    instancesSection
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 28)
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 30)
             }
-            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .background(LecPalette.background.ignoresSafeArea())
             .navigationBarHidden(true)
             .task { await autoSelectLatestVersion() }
             .sheet(isPresented: $showingReadiness) {
@@ -60,55 +70,83 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - 英雄区
+    // MARK: - 问候
 
-    private var hero: some View {
+    private var greetingHeader: some View {
+        HStack(spacing: 14) {
+            AvatarCircle(nickname: nickname, accent: accent, size: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(greetingText)，\(nickname)")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .foregroundColor(LecPalette.ink)
+                Text("今天想去哪个世界逛逛？")
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundColor(LecPalette.muted)
+            }
+            Spacer()
+        }
+    }
+
+    private var greetingText: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<9: return "早上好"
+        case 9..<12: return "上午好"
+        case 12..<14: return "中午好"
+        case 14..<18: return "下午好"
+        case 18..<23: return "晚上好"
+        default: return "夜深了"
+        }
+    }
+
+    // MARK: - 继续游玩
+
+    private var continueCard: some View {
         ZStack(alignment: .bottomLeading) {
-            AuroraBackground(accent: Theme.accent(store.settings.accent))
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Minecraft 26.3 · Rust 重写")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.65))
-                Text("LEC启动器")
-                    .font(.system(size: 58, weight: .regular, design: .serif))
+            LinearGradient(
+                colors: [theme.color, theme.companion, Color(red: 0.45, green: 0.16, blue: 0.08)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            PixelPattern(color: .white, seed: 3)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("继续游玩")
+                    .font(.system(.caption, design: .rounded).weight(.bold))
+                    .foregroundColor(.white.opacity(0.85))
+                Text(store.selectedInstance?.name ?? "还没有实例")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                Text(heroSubtitle)
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.78))
+                    .lineLimit(1)
+                Text(continueDetail)
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundColor(.white.opacity(0.88))
                     .lineLimit(2)
-
-                HStack(spacing: 12) {
-                    Button {
-                        showingReadiness = true
-                    } label: {
-                        Label("开始游戏", systemImage: "play.fill")
-                            .font(.headline)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 12)
-                    }
-                    .background(Theme.accent(store.settings.accent))
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.selectedInstance?.name ?? "未选择实例")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.white)
-                        Text(store.effectiveVersionTag ?? "未选择版本")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.65))
-                    }
+                Button {
+                    showingReadiness = true
+                } label: {
+                    Label("开始游戏", systemImage: "play.fill")
+                        .font(.system(.headline, design: .rounded))
+                        .padding(.horizontal, 26)
+                        .padding(.vertical, 13)
                 }
+                .background(Color.white)
+                .foregroundColor(Color(red: 0.35, green: 0.13, blue: 0.03))
+                .clipShape(Capsule())
                 .padding(.top, 10)
             }
             .padding(22)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, minHeight: 300, alignment: .bottomLeading)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .padding(.top, 8)
+        .frame(maxWidth: .infinity, minHeight: 210, alignment: .bottomLeading)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
-    /// 未选版本时自动跟随最新 Nightly（与桌面版的自动更新一致）。
+    private var continueDetail: String {
+        let version = store.effectiveVersionTag ?? "还没选版本"
+        let worlds = store.selectedInstance?.worlds.count ?? 0
+        return "\(version) · \(worlds) 个世界 · 本地库 \(store.installedItems.count) 项"
+    }
+
+    /// 未选版本时自动跟随最新 Nightly。
     private func autoSelectLatestVersion() async {
         guard store.selectedVersionTag == nil, store.settings.autoUpdate else { return }
         if let releases = try? await GitHubService.fetchReleases(),
@@ -117,81 +155,208 @@ struct HomeView: View {
         }
     }
 
-    private var heroSubtitle: String {
-        if store.selectedVersionTag == nil {
-            return "在「版本」页选择一个 Horizon 构建，或浏览模组与服务器。"
+    // MARK: - 快捷入口
+
+    private var quickActions: some View {
+        HStack(spacing: 12) {
+            quickTile(title: "版本", systemImage: "shippingbox.fill",
+                      color: Color(hex: "#F59E0B"), tab: 1)
+            quickTile(title: "模组", systemImage: "puzzlepiece.extension.fill",
+                      color: Color(hex: "#2DD4A8"), tab: 2)
+            quickTile(title: "服务器", systemImage: "antenna.radiowaves.left.and.right",
+                      color: Color(hex: "#38BDF8"), tab: 3)
+            quickTile(title: "我的", systemImage: "person.crop.circle.fill",
+                      color: Color(hex: "#FB7185"), tab: 4)
         }
-        return "已选择 \(store.effectiveVersionTag ?? "")。点「开始游戏」查看 iOS 上的就绪状态。"
     }
 
-    // MARK: - 实例
+    private func quickTile(title: String, systemImage: String,
+                           color: Color, tab: Int) -> some View {
+        Button {
+            selectedTab = tab
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(color)
+                Text(title)
+                    .font(.system(.caption, design: .rounded).weight(.bold))
+                    .foregroundColor(LecPalette.ink)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(LecPalette.card)
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(LecPalette.line, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 世界（横滑卡片）
+
+    private var worldsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(title: "我的世界", actionTitle: "新建") {
+                showingNewWorld = true
+            }
+            if let instance = store.selectedInstance, !instance.worlds.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(instance.worlds) { world in
+                            worldCard(world, instance: instance)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 2)
+                }
+            } else {
+                ChunkyCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("还没有世界")
+                            .font(.system(.headline, design: .rounded))
+                            .foregroundColor(LecPalette.ink)
+                        Text("先记下你想去的世界，游戏核心到位后这里就是真实存档。")
+                            .font(.system(.subheadline, design: .rounded))
+                            .foregroundColor(LecPalette.muted)
+                        Button {
+                            showingNewWorld = true
+                        } label: {
+                            Label("记一个世界", systemImage: "plus")
+                                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(store.selectedInstance == nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private func worldCard(_ world: WorldItem, instance: GameInstance) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .bottomLeading) {
+                LinearGradient(
+                    colors: [Color(hex: instance.colorHex),
+                             Color(hex: instance.colorHex).opacity(0.55)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                PixelPattern(color: .white, seed: world.name.count)
+                Image(systemName: "cube.fill")
+                    .font(.system(size: 26))
+                    .foregroundColor(.white.opacity(0.9))
+                    .padding(14)
+            }
+            .frame(width: 168, height: 92)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            Text(world.name)
+                .font(.system(.headline, design: .rounded))
+                .foregroundColor(LecPalette.ink)
+                .lineLimit(1)
+            Text(worldDetail(world))
+                .font(.system(.caption, design: .rounded))
+                .foregroundColor(LecPalette.muted)
+                .lineLimit(1)
+        }
+        .frame(width: 168, alignment: .leading)
+        .contextMenu {
+            Button(role: .destructive) {
+                store.deleteWorld(world, from: instance)
+            } label: {
+                Label("删除记录", systemImage: "trash")
+            }
+        }
+    }
+
+    private func worldDetail(_ world: WorldItem) -> String {
+        var parts = [world.mode]
+        if !world.seed.isEmpty { parts.append("种子 \(world.seed)") }
+        if let last = world.lastPlayedAt {
+            parts.append(Format.relativeDate(last))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: - 实例（横滑卡片）
 
     private var instancesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(title: "实例", systemImage: "square.stack.3d.up.fill") {
-                Button {
-                    showingNewInstance = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title3)
-                }
-                .accessibilityLabel("新建实例")
+            sectionHeader(title: "我的实例", actionTitle: "新建") {
+                showingNewInstance = true
             }
-
-            if store.instances.isEmpty {
-                GlassCard {
-                    PlaceholderView(systemImage: "square.stack.3d.up.slash",
-                                    title: "还没有实例",
-                                    message: "实例是独立的游戏文件夹，各有自己的世界与内容包。",
-                                    actionTitle: "新建实例") {
-                        showingNewInstance = true
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(store.instances) { instance in
+                        instanceCard(instance)
                     }
+                    Button {
+                        showingNewInstance = true
+                    } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 22, weight: .bold))
+                            Text("新建")
+                                .font(.system(.caption, design: .rounded).weight(.bold))
+                        }
+                        .foregroundColor(LecPalette.muted)
+                        .frame(width: 92, height: 118)
+                        .background(LecPalette.card.opacity(0.55))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(LecPalette.line, style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
-            } else {
-                ForEach(store.instances) { instance in
-                    instanceRow(instance)
-                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 2)
             }
         }
     }
 
-    private func instanceRow(_ instance: GameInstance) -> some View {
+    private func instanceCard(_ instance: GameInstance) -> some View {
         let isSelected = store.selectedInstance?.id == instance.id
         return Button {
             store.selectInstance(instance)
         } label: {
-            GlassCard(padding: 14) {
-                HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(hex: instance.colorHex))
-                            .frame(width: 48, height: 48)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(hex: instance.colorHex).gradient)
+                            .frame(width: 44, height: 44)
                         Text(String(instance.name.prefix(1)).uppercased())
-                            .font(.title3.weight(.bold))
+                            .font(.system(.title3, design: .rounded).weight(.bold))
                             .foregroundColor(.white)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
-                            Text(instance.name)
-                                .font(.headline)
-                                .foregroundColor(.primary)
-                            if isSelected {
-                                Badge(text: "已选择",
-                                      color: Theme.accent(store.settings.accent))
-                            }
-                        }
-                        Text(instanceDetail(instance))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
                     }
                     Spacer()
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(Theme.accent(store.settings.accent))
+                            .foregroundColor(accent)
                     }
                 }
+                Text(instance.name)
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundColor(LecPalette.ink)
+                    .lineLimit(1)
+                Text(instanceDetail(instance))
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundColor(LecPalette.muted)
+                    .lineLimit(2)
             }
+            .padding(16)
+            .frame(width: 168, height: 118, alignment: .topLeading)
+            .background(LecPalette.card)
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(isSelected ? accent : LecPalette.line,
+                            lineWidth: isSelected ? 2 : 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -215,105 +380,26 @@ struct HomeView: View {
 
     private func instanceDetail(_ instance: GameInstance) -> String {
         let version = instance.pinnedVersionTag ?? store.selectedVersionTag ?? "未选版本"
-        let worlds = "\(instance.worlds.count) 个世界"
         let played = instance.lastPlayedAt == nil
             ? "尚未游玩"
-            : "上次游玩 \(Format.relativeDate(instance.lastPlayedAt))"
-        return "\(version) · \(worlds) · \(played)"
+            : "上次 \(Format.relativeDate(instance.lastPlayedAt))"
+        return "\(version)\n\(instance.worlds.count) 个世界 · \(played)"
     }
 
-    // MARK: - 世界
-
-    private var worldsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(title: "世界", systemImage: "globe.asia.australia.fill") {
-                Button {
-                    showingNewWorld = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title3)
-                }
-                .disabled(store.selectedInstance == nil)
-                .accessibilityLabel("新建世界记录")
-            }
-
-            if let instance = store.selectedInstance {
-                if instance.worlds.isEmpty {
-                    GlassCard {
-                        Text("「\(instance.name)」还没有世界记录。游戏核心接入 iOS 后，这里会列出真实存档；现在可先添加本地记录占位。")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                } else {
-                    ForEach(instance.worlds) { world in
-                        GlassCard(padding: 14) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "cube.fill")
-                                    .foregroundColor(Color(hex: instance.colorHex))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(world.name).font(.subheadline.weight(.semibold))
-                                    Text(worldDetail(world))
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                Button(role: .destructive) {
-                                    store.deleteWorld(world, from: instance)
-                                } label: {
-                                    Image(systemName: "trash")
-                                }
-                                .accessibilityLabel("删除世界记录")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func worldDetail(_ world: WorldItem) -> String {
-        var parts = [world.mode]
-        if !world.seed.isEmpty { parts.append("种子 \(world.seed)") }
-        if let last = world.lastPlayedAt {
-            parts.append("上次 \(Format.relativeDate(last))")
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    // MARK: - 本地库摘要
-
-    private var librarySummary: some View {
-        GlassCard {
-            HStack(spacing: 14) {
-                Image(systemName: "puzzlepiece.extension.fill")
-                    .font(.title2)
-                    .foregroundColor(Theme.accent(store.settings.accent))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("本地库 · \(store.installedItems.count) 项")
-                        .font(.headline)
-                    Text("在「模组」页从 Modrinth 浏览并加入模组、整合包、资源包、光影与数据包。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-            }
-        }
-    }
-
-    private func sectionHeader<Trailing: View>(
-        title: String, systemImage: String,
-        @ViewBuilder trailing: () -> Trailing
-    ) -> some View {
+    private func sectionHeader(title: String, actionTitle: String,
+                               action: @escaping () -> Void) -> some View {
         HStack {
-            Label(title, systemImage: systemImage)
-                .font(.title3.weight(.bold))
+            Text(title)
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundColor(LecPalette.ink)
             Spacer()
-            trailing()
+            Button(actionTitle, action: action)
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
         }
     }
 }
 
-// MARK: - Play 就绪清单（诚实说明 iOS 限制，不假装启动游戏）
+// MARK: - 开始游戏前的检查（诚实说明现状，不假装启动）
 
 struct ReadinessSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -323,33 +409,33 @@ struct ReadinessSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("还差几步才能在 iPhone / iPad 上真正开玩。Horizon 目前只有 Windows、macOS 与 Linux 构建，iOS 也不能运行下载来的可执行文件，所以本启动器不会假装启动游戏。")
+                    Text("还差几步才能真正开玩。游戏核心还没进到手机里，所以现在点开始不会假装启动，先把准备工作看清楚。")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
                     checkRow(done: store.selectedInstance != nil,
                              title: "游戏实例",
                              detail: store.selectedInstance.map { "已选择「\($0.name)」" }
-                                ?? "请先在首页创建一个实例")
+                                ?? "请先在首页新建一个实例")
                     checkRow(done: store.effectiveVersionTag != nil,
-                             title: "Horizon 版本",
-                             detail: store.effectiveVersionTag.map { "已选择 \($0)（桌面构建，仅作版本跟踪）" }
-                                ?? "请在「版本」页选择一个构建")
+                             title: "游戏版本",
+                             detail: store.effectiveVersionTag.map { "已选择 \($0)" }
+                                ?? "去「版本」页挑一个版本")
                     checkRow(done: false,
                              title: "Microsoft 账户",
-                             detail: "尚未登录。Horizon 要求拥有 Minecraft: Java Edition 的 Microsoft 账户（无离线账号）；iOS 登录需要官方 Azure Client ID，见「设置 → 账户」。")
+                             detail: "还没登录。进游戏需要拥有 Minecraft: Java Edition 的 Microsoft 账户，登录入口在「我的」里准备中。")
                     checkRow(done: false,
-                             title: "iOS 游戏核心",
-                             detail: "尚未内嵌。这个启动器是为 iOS 全新开发的；要进游戏，还需要一个能在 iOS 上运行的游戏核心随 App 打包，而不是下载二进制。")
+                             title: "游戏核心",
+                             detail: "还在路上。这是下一步的大事：把引擎核心带到手机上，装进 LEC启动器 里。")
                     checkRow(done: false,
                              title: "游戏资源准备",
-                             detail: "尚未准备。与桌面版相同，资源必须由你自己购买的 Minecraft 26.3 生成，启动器不分发 Mojang 文件。")
+                             detail: "还没准备。游戏文件要从你自己购买的 Minecraft 26.3 生成，启动器不会分发别人的文件。")
 
-                    GlassCard {
+                    ChunkyCard {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("现在可以做的")
                                 .font(.headline)
-                            Text("跟踪版本与更新日志、浏览 Modrinth 内容并加入本地库、管理实例与世界记录、查看服务器状态——这些都已可用。")
+                            Text("挑版本、看更新日志、逛模组加入本地库、管自己的世界和实例、看服务器状态——这些现在就能用。")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -368,7 +454,7 @@ struct ReadinessSheet: View {
     }
 
     private func checkRow(done: Bool, title: String, detail: String) -> some View {
-        GlassCard(padding: 14) {
+        ChunkyCard(padding: 14) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle.dashed")
                     .font(.title3)
@@ -445,7 +531,7 @@ struct NewWorldSheet: View {
                         .autocorrectionDisabled()
                 }
                 Section {
-                    Text("这是本地记录。真正的存档由游戏核心创建与管理，核心接入 iOS 后此处将与存档同步。")
+                    Text("这是本地记录。真正的存档由游戏核心创建与管理，核心到位后这里会和存档同步。")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -476,11 +562,11 @@ struct InstanceEditSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var colorHex = "#7C3AED"
+    @State private var colorHex = "#F97316"
     @State private var pinnedTag = ""
 
-    private let palette = ["#7C3AED", "#2563EB", "#0D9488", "#16A34A",
-                           "#D97706", "#DC2626", "#DB2777", "#475569"]
+    private let palette = ["#F97316", "#F59E0B", "#2DD4A8", "#38BDF8",
+                           "#FB7185", "#A3E635", "#FBBF24", "#E879F9"]
 
     var body: some View {
         NavigationStack {
@@ -519,7 +605,7 @@ struct InstanceEditSheet: View {
                 } header: {
                     Text("版本")
                 } footer: {
-                    Text("留空表示跟随启动器在「版本」页选择的版本；填写后该实例固定使用此版本（例如把旧世界留在创建它的版本上），与桌面版的实例版本固定一致。")
+                    Text("留空表示跟随你在「版本」页挑的版本；填写后这个实例就固定用这个版本，比如把旧世界留在它出生的版本上。")
                 }
                 Section("统计") {
                     HStack {

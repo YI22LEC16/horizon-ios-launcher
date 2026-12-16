@@ -1,8 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 服务器：本地多人游戏列表 + 实时状态（api.mcsrvstat.us）。
-/// 托管服务器（桌面版 Servers 页）需要运行 horizon-server，iOS 上暂不支持。
+/// 服务器：你常去的地方，实时看看谁在线。
 struct ServersView: View {
     @EnvironmentObject private var store: AppStore
 
@@ -27,6 +26,7 @@ struct ServersView: View {
                     serverList
                 }
             }
+            .background(LecPalette.background.ignoresSafeArea())
             .navigationTitle("服务器")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -75,6 +75,7 @@ struct ServersView: View {
             Section {
                 ForEach(store.servers) { server in
                     serverRow(server)
+                        .listRowBackground(LecPalette.card)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 store.deleteServer(server)
@@ -96,9 +97,11 @@ struct ServersView: View {
                         }
                 }
             } footer: {
-                Text("状态由 api.mcsrvstat.us 查询（第三方服务）。加入服务器需要游戏核心接入 iOS；桌面版的「托管服务器」功能在 iOS 上暂不支持。")
+                Text("状态由 api.mcsrvstat.us 查询。加入服务器要等游戏核心到位。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(LecPalette.background)
         .refreshable { await refreshAll() }
     }
 
@@ -115,7 +118,7 @@ struct ServersView: View {
                         .font(.headline)
                         .lineLimit(1)
                     if server.address == AppConfig.officialServerAddress {
-                        Badge(text: "官方", color: .purple)
+                        Badge(text: "官方", color: Color(hex: "#F97316"))
                     }
                 }
                 Text(server.address)
