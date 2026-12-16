@@ -24,6 +24,12 @@ final class EngineBridge: NSObject {
 
     /// 集成构建的根界面：我们自己的 SwiftUI 外壳。
     @objc static func makeShellViewController() -> UIViewController {
+        // Called from the engine entry on the main thread.
+        MainActor.assumeIsolated { makeShellViewControllerOnMain() }
+    }
+
+    @MainActor
+    private static func makeShellViewControllerOnMain() -> UIViewController {
         let store = AppStore()
         let themeRaw = UserDefaults.standard.string(forKey: "lec.theme")
             ?? LecThemeChoice.ember.rawValue
