@@ -330,7 +330,7 @@ struct ReadinessSheet: View {
                              detail: "尚未登录。Horizon 要求拥有 Minecraft: Java Edition 的 Microsoft 账户（无离线账号）；iOS 登录需要官方 Azure Client ID，见「设置 → 账户」。")
                     checkRow(done: false,
                              title: "iOS 游戏核心",
-                             detail: "尚未内嵌。需要把 Horizon 的 Rust 客户端移植并以 XCFramework 形式随 App 打包（wgpu → Metal），而不是下载二进制。路线图见项目 README。")
+                             detail: "尚未内嵌。这个启动器是为 iOS 全新开发的；要进游戏，还需要一个能在 iOS 上运行的游戏核心随 App 打包，而不是下载二进制。")
                     checkRow(done: false,
                              title: "游戏资源准备",
                              detail: "尚未准备。与桌面版相同，资源必须由你自己购买的 Minecraft 26.3 生成，启动器不分发 Mojang 文件。")
