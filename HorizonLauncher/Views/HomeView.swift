@@ -5,7 +5,7 @@ import UIKit
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.lecAccent) private var accent
-    @AppStorage("lec.nickname") private var nickname = "LEC"
+    @AppStorage("lec.nickname") private var nickname = "用户"
     @AppStorage("lec.theme") private var themeRaw = LecThemeChoice.ember.rawValue
     @Binding var selectedTab: Int
 
@@ -13,6 +13,12 @@ struct HomeView: View {
     @State private var showingNewInstance = false
     @State private var renamingInstance: GameInstance?
     @State private var editingInstance: GameInstance?
+
+    /// 没填昵称时默认叫「用户」。
+    private var displayNickname: String {
+        let trimmed = nickname.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "用户" : trimmed
+    }
 
     private var theme: LecThemeChoice {
         LecThemeChoice(rawValue: themeRaw) ?? .ember
@@ -61,9 +67,9 @@ struct HomeView: View {
 
     private var greetingHeader: some View {
         HStack(spacing: 14) {
-            AvatarCircle(nickname: nickname, accent: accent, size: 56)
+            AvatarCircle(nickname: displayNickname, accent: accent, size: 56)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(greetingText)，\(nickname)")
+                Text("\(greetingText)，\(displayNickname)")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                     .foregroundColor(LecPalette.ink)
                 Text("今天想去哪个世界逛逛？")

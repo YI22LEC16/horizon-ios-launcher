@@ -4,10 +4,16 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.lecAccent) private var accent
-    @AppStorage("lec.nickname") private var nickname = "LEC"
+    @AppStorage("lec.nickname") private var nickname = "用户"
     @AppStorage("lec.theme") private var themeRaw = LecThemeChoice.ember.rawValue
     @State private var showingResetConfirm = false
     @AppStorage("lec.requireGenuineAccount") private var requireGenuineAccount = false
+
+    /// 没填昵称时默认叫「用户」。
+    private var displayNickname: String {
+        let trimmed = nickname.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "用户" : trimmed
+    }
 
     var body: some View {
         NavigationStack {
@@ -40,9 +46,9 @@ struct SettingsView: View {
     private var profileSection: some View {
         Section {
             HStack(spacing: 16) {
-                AvatarCircle(nickname: nickname, accent: accent, size: 64)
+                AvatarCircle(nickname: displayNickname, accent: accent, size: 64)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(nickname.isEmpty ? "LEC" : nickname)
+                    Text(displayNickname)
                         .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundColor(LecPalette.ink)
                     Text("LEC启动器 · 这是你的地盘")

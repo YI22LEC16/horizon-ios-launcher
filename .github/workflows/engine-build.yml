@@ -70,6 +70,19 @@ jobs:
           echo "Installed legacy PNG app icons"
           SH
           chmod +x ios/compile-app-icon.sh
+          # Xcode 27 lipo accepts `lipo -verify_arch arm64 file`;
+          # Xcode 26 wants `lipo file -verify_arch arm64`.
+          python3 - <<'PY'
+          from pathlib import Path
+          f = Path("scripts/verify-launcher-ipa.sh")
+          s = f.read_text()
+          s = s.replace('xcrun lipo -verify_arch "$ARCH" "$EXECUTABLE"',
+                        'xcrun lipo "$EXECUTABLE" -verify_arch "$ARCH"')
+          s = s.replace('xcrun lipo -verify_arch "$ARCH" "$library"',
+                        'xcrun lipo "$library" -verify_arch "$ARCH"')
+          f.write_text(s)
+          print("lipo compat patch applied")
+          PY
 
       - name: Restore cargo cache
         id: cargo-cache
@@ -97,6 +110,15 @@ jobs:
         env:
           HORIZON_DIR: ${{ runner.temp }}/horizon
         run: python3 scripts/apply-nclrf.py
+
+      # prepare-horizon re-extracts/copies sources every run, so their
+      # mtimes are always newer than cached artifacts and cargo would
+      # rebuild everything. Backdate sources so the cache can hit.
+      - name: Backdate engine sources for cargo cache
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: |
+          find "$HORIZON_DIR" \( -name '*.rs' -o -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name 'build.rs' \) -exec touch -t 202001010000 {} +
 
       - name: Build iOS static library (horizon-ios)
         env:
