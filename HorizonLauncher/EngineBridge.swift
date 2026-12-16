@@ -60,7 +60,7 @@ enum EngineBridge {
         #if LEC_ENGINE
         return lec_engine_resources_ready(documents.path) == 1
         #else
-        return resourcesReady
+        return false
         #endif
     }
 
@@ -155,13 +155,62 @@ enum EngineBridge {
         }
     }
 
+    // MARK: - 资源准备（我们自己的流程）
+
+    struct AssembleResult {
+        let code: Int32
+        let missing: Int
+        let message: String
+    }
+
+    /// 还缺几张核心数据表；没组装过返回 -1。
+    static var prepareMissingCount: Int {
+        #if LEC_ENGINE
+        return Int(lec_prepare_missing_count(documents.path))
+        #else
+        return -1
+        #endif
+    }
+
+    /// 后台跑我们自己的 Rust 组装器，进度回调给界面。
+    static func assembleResources(
+        progress: @escaping (Double, String) -> Void
+    ) async -> AssembleResult {
+        #if LEC_ENGINE
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let box = PrepareProgressBox(progress)
+                var errorBuffer = [CChar](repeating: 0, count: 512)
+                let code = lec_prepare_assemble(
+                    documents.path,
+                    { context, fraction, message in
+                        guard let context else { return }
+                        let box = Unmanaged<PrepareProgressBox>
+                            .fromOpaque(context).takeUnretainedValue()
+                        let text = message.map { String(cString: $0) } ?? ""
+                        box.report(Double(fraction), text)
+                    },
+                    Unmanaged.passUnretained(box).toOpaque(),
+                    &errorBuffer,
+                    Int32(errorBuffer.count))
+                let message = String(cString: errorBuffer)
+                continuation.resume(returning: AssembleResult(
+                    code: code,
+                    missing: prepareMissingCount,
+                    message: message))
+            }
+        }
+        #else
+        return AssembleResult(code: 4, missing: -1,
+                              message: "这个包里还没接引擎库，不能组装资源。")
+        #endif
+    }
+
     // MARK: - 状态
 
-    /// 游戏资源是否已在设备上准备好（我们自己的资源准备流程写入标记）。
+    /// 游戏资源是否真的齐了（清单在且核心表齐，问我们自己的入口）。
     static var resourcesReady: Bool {
-        FileManager.default.fileExists(
-            atPath: documents.appendingPathComponent(
-                "horizon-client/26.3/horizon-resources.json").path)
+        engineResourcesReady
     }
 
     static var documents: URL {
@@ -170,9 +219,29 @@ enum EngineBridge {
 }
 
 #if LEC_ENGINE
+/// 进度回调的盒子：C 回调通过不透明指针找回 Swift 闭包。
+final class PrepareProgressBox {
+    private let report: (Double, String) -> Void
+    init(_ report: @escaping (Double, String) -> Void) { self.report = report }
+    func report(_ fraction: Double, _ message: String) { report(fraction, message) }
+}
+
 // 我们自己的引擎入口 C 接口（engine/lec-engine-ios）。
 @_silgen_name("lec_engine_resources_ready")
 func lec_engine_resources_ready(_ gameDir: UnsafePointer<CChar>) -> Int32
+
+@_silgen_name("lec_prepare_missing_count")
+func lec_prepare_missing_count(_ gameDir: UnsafePointer<CChar>) -> Int32
+
+@_silgen_name("lec_prepare_assemble")
+func lec_prepare_assemble(
+    _ gameDir: UnsafePointer<CChar>,
+    _ progress: (@convention(c) (UnsafeMutableRawPointer?, Float,
+                                 UnsafePointer<CChar>?) -> Void)?,
+    _ context: UnsafeMutableRawPointer?,
+    _ errorOut: UnsafeMutablePointer<CChar>?,
+    _ errorCapacity: Int32
+) -> Int32
 
 @_silgen_name("lec_engine_start")
 func lec_engine_start(_ gameDir: UnsafePointer<CChar>,

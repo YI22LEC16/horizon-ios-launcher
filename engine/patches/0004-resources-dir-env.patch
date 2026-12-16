@@ -1,0 +1,18 @@
+diff --git a/crates/horizon-client/src/game/runtime/launch_options.rs b/crates/horizon-client/src/game/runtime/launch_options.rs
+--- a/crates/horizon-client/src/game/runtime/launch_options.rs
++++ b/crates/horizon-client/src/game/runtime/launch_options.rs
+@@ -199,7 +199,13 @@ impl Options {
+             .join("resources");
+         let mut o = Self {
+-            resources: if sibling.join("horizon-resources.json").exists() {
++            // LEC启动器（iOS 移植）：资源在 App 沙盒里，入口通过
++            // LEC_RESOURCES_DIR 告诉引擎确切位置；桌面默认不变。
++            resources: if let Some(dir) = std::env::var_os("LEC_RESOURCES_DIR")
++                .filter(|dir| !dir.is_empty())
++            {
++                std::path::PathBuf::from(dir)
++            } else if sibling.join("horizon-resources.json").exists() {
+                 sibling
+             } else {
+                 std::path::Path::new(".local/horizon-client").join(horizon_core::VANILLA_VERSION)
+             },

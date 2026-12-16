@@ -13,3 +13,6 @@ CI 克隆上游后用 `git apply` 依次打这些补丁。我们自己写的，�
   扩展 iOS 没有（上游只给 Android 做了空实现，iOS 同样处理）；
   HDR 的 Vulkan 代码条件是「不是 macOS」，iOS 走 Metal，
   按 macOS 同样跳过（含调用方两处）。
+- 0004-resources-dir-env：iOS 资源在 App 沙盒里，引擎默认找
+  `.local/horizon-client/26.3` 对不上。入口用 LEC_RESOURCES_DIR
+  告诉引擎确切位置，桌面默认不变。

@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - 'engine/**'
+      - 'HorizonLauncher/**'
+      - 'HorizonLauncher.xcodeproj/**'
       - '.github/workflows/lec-engine-build.yml'
 
 permissions:

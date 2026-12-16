@@ -289,49 +289,66 @@ struct InstanceEditSheet: View {
 
 // MARK: - 引擎页（横屏，我们自己的界面）
 
-/// 点「开始游戏」进这里：切横屏锁定。资源准备好就真调引擎入口
-/// 出标题画面；没准备好诚实说明，可返回启动器（回竖屏）。
+/// 点「开始游戏」进这里：资源齐了切横屏交棒引擎出标题画面；
+/// 没齐先走我们自己的资源准备页（竖屏），准备齐自动进游戏。
 struct GameView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var status = "准备进入游戏…"
     @State private var started = false
+    @State private var needsPrepare = false
 
     var body: some View {
-        ZStack {
-            LecPalette.background.ignoresSafeArea()
-            VStack(spacing: 18) {
-                Text("LEC启动器")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundColor(LecPalette.ink)
-                Text(status)
-                    .font(.subheadline)
-                    .foregroundColor(LecPalette.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
-                if !started {
-                    Button("返回启动器") {
-                        EngineBridge.exitGame()
-                        dismiss()
+        Group {
+            if needsPrepare {
+                ResourcePrepView {
+                    needsPrepare = false
+                    enterEngine()
+                }
+            } else {
+                ZStack {
+                    LecPalette.background.ignoresSafeArea()
+                    VStack(spacing: 18) {
+                        Text("LEC启动器")
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .foregroundColor(LecPalette.ink)
+                        Text(status)
+                            .font(.subheadline)
+                            .foregroundColor(LecPalette.muted)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 40)
+                        if !started {
+                            Button("返回启动器") {
+                                EngineBridge.exitGame()
+                                dismiss()
+                            }
+                            .font(.headline)
+                        }
                     }
-                    .font(.headline)
                 }
             }
         }
         .onAppear {
-            _ = EngineBridge.launchGame()
             if EngineBridge.engineResourcesReady {
-                status = "正在进入标题画面…"
-                started = true
-                // 给界面一帧时间画出来，再在主线程交棒给引擎。
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    let code = EngineBridge.startEngine()
-                    started = false
-                    status = code == 2
-                        ? "游戏资源还没准备好，引擎没有启动。"
-                        : "引擎已退出。"
-                }
+                enterEngine()
             } else {
-                status = "游戏资源还没准备好。资源准备是我们自己移植的下一阶段：从你自己的 Minecraft 26.3 生成，启动器不会分发别人的文件。"
+                needsPrepare = true
+            }
+        }
+    }
+
+    private func enterEngine() {
+        _ = EngineBridge.launchGame()
+        status = "正在进入标题画面…"
+        started = true
+        // 给界面一帧时间画出来，再在主线程交棒给引擎。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            let code = EngineBridge.startEngine()
+            started = false
+            EngineBridge.exitGame()
+            if code == 2 {
+                needsPrepare = true
+            } else {
+                status = "引擎已退出。"
             }
         }
     }
