@@ -129,7 +129,7 @@ pub extern "C" fn lec_engine_start(
     std::env::set_var("HOME", &dir);
     std::env::set_var("LEC_RESOURCES_DIR", prepare::resources_dir(&dir));
     if let Some(name) = c_path(player_name) {
-        std::env::set_var("LEC_PLAYER_NAME", name);
+        std::env::set_var("LEC_PLAYER_NAME", &name);
         std::env::set_var("HORIZON_PLAYER_NAME", name);
     }
     let _ = std::env::set_current_dir(&dir);

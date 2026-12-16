@@ -128,13 +128,19 @@ fn open_jar(path: &Path) -> Result<Jar, String> {
     zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// jar 里全部文件名（zip 9 的 file_names 返回 Result，逐个取）。
+fn jar_names(jar: &Jar) -> Vec<String> {
+    jar.file_names()
+        .filter_map(|name| name.ok().map(|name| name.into_owned()))
+        .collect()
+}
+
 /// jar 里某个前缀下的全部 .json，合并成 {"minecraft:<相对路径>": "原文"}。
 /// 这是引擎读的表格式（上游同格式，我们自己实现）。
 fn json_bundle(jar: &mut Jar, prefix: &str) -> Result<Map<String, Value>, String> {
-    let names: Vec<String> = jar
-        .file_names()
+    let names: Vec<String> = jar_names(jar)
+        .into_iter()
         .filter(|name| name.starts_with(prefix) && name.ends_with(".json"))
-        .map(str::to_string)
         .collect();
     let mut out = Map::new();
     for name in names {
@@ -180,14 +186,13 @@ fn extract_client(
         .cloned()
         .ok_or("version.json 没有 world_version")?;
 
-    let names: Vec<String> = jar
-        .file_names()
+    let names: Vec<String> = jar_names(&jar)
+        .into_iter()
         .filter(|name| {
-            (name.starts_with("assets/") || name.starts_with("data/") || *name == "pack.png")
+            (name.starts_with("assets/") || name.starts_with("data/") || name == "pack.png")
                 && !name.ends_with('/')
                 && !name.contains("..")
         })
-        .map(str::to_string)
         .collect();
     let total = names.len().max(1);
     for (index, name) in names.iter().enumerate() {
@@ -341,12 +346,11 @@ fn merge_data_tables(
             .map_err(|e| e.to_string())?;
         write_file(&worldgen.join(format!("{name}.json")), text.as_bytes())?;
     }
-    let templates: Vec<String> = server
-        .file_names()
+    let templates: Vec<String> = jar_names(&server)
+        .into_iter()
         .filter(|name| {
             name.starts_with("data/minecraft/structure/") && name.ends_with(".nbt")
         })
-        .map(str::to_string)
         .collect();
     for name in templates {
         let relative = name.trim_start_matches("data/minecraft/structure/");
