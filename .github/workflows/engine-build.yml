@@ -1,0 +1,102 @@
+name: Engine baseline build (NCLR)
+
+# Phase 1: prove NCLR's engine layer builds end-to-end into an unsigned IPA
+# from a clean clone, before grafting the LEC shell on top.
+# NCLR source is cloned in CI at a pinned commit; it is NOT vendored here.
+# Steps mirror NCLR's own .github/workflows/ios-build.yml, except the runner
+# (theirs is xcode-27, unavailable here) and their regression tests.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NCLR_REPO: https://github.com/NativeCraftLauncherRust/NCLR.git
+  NCLR_COMMIT: b4b72abbc82d4123b75f3958885706b554c9326
+
+jobs:
+  engine:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Clone NCLR at pinned commit
+        run: |
+          set -euxo pipefail
+          git init nclr
+          cd nclr
+          git remote add origin "$NCLR_REPO"
+          git fetch --depth 1 origin "$NCLR_COMMIT"
+          git checkout FETCH_HEAD
+          git log -1 --oneline
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-ios, wasm32-unknown-unknown
+
+      - name: Prepare Horizon (pinned upstream + iOS port overlay)
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: bash scripts/prepare-horizon.sh
+
+      - name: Apply complete NclRf ABI 1 series
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: python3 scripts/apply-nclrf.py
+
+      - name: Build iOS static library (horizon-ios)
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: |
+          set -euxo pipefail
+          cd "$HORIZON_DIR"
+          IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            cargo build -p horizon-ios --target aarch64-apple-ios --profile fast
+          ls -lh target/aarch64-apple-ios/fast/libhorizon_ios.a
+
+      - name: Build WASM smoke package
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+        run: |
+          set -euxo pipefail
+          cargo +1.100.0 build --manifest-path "$HORIZON_DIR/Cargo.toml" \
+            --target-dir "$HORIZON_DIR/target" --profile fast -p cargo-horizon-mod
+          HORIZON_DIR="$HORIZON_DIR" TOOL="$HORIZON_DIR/target/fast/cargo-horizon-mod" \
+            bash scripts/build-wasm-smoke.sh
+
+      - name: Package unsigned IPA (no Mojang assets)
+        working-directory: nclr
+        env:
+          HORIZON_DIR: ${{ runner.temp }}/horizon
+          PROFILE: fast
+          RESOURCE_DIR: ""
+          SHIP_BUNDLE: ""
+        run: bash scripts/build-launcher.sh
+
+      - name: Summarize artifact
+        working-directory: nclr
+        run: |
+          set -euxo pipefail
+          ls -lh dist/
+          shasum -a 256 dist/*.ipa
+          cat dist/*.manifest.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nclr-baseline-unsigned
+          path: |
+            nclr/dist/*.ipa
+            nclr/dist/*.manifest.json
+          if-no-files-found: error
