@@ -51,9 +51,10 @@ jobs:
           done
           git diff --stat
 
-      - name: Cache cargo
-        uses: actions/cache@v4
-        # 失败也要存缓存，否则每轮 47 分钟冷编译
+      # 失败也要存缓存，否则每轮冷编译半小时。cache@v4 的 save-always
+      # 已失效，改 restore/save 分开、save 用 if: always()。
+      - name: Restore cargo cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -62,7 +63,6 @@ jobs:
           key: lec-own-engine-${{ env.HORIZON_COMMIT }}-${{ hashFiles('engine/patches/*.patch', 'engine/lec-engine-ios/Cargo.toml') }}
           restore-keys: |
             lec-own-engine-
-          save-always: true
 
       - name: Install Rust stable with iOS target
         uses: dtolnay/rust-toolchain@stable
@@ -80,6 +80,16 @@ jobs:
             --manifest-path engine/lec-engine-ios/Cargo.toml
           ls -lh engine-target/aarch64-apple-ios/release/liblec_engine_ios.a
           nm engine-target/aarch64-apple-ios/release/liblec_engine_ios.a > /tmp/nm.txt 2>/dev/null || true; grep -E 'lec_engine_' /tmp/nm.txt | head -5 || echo 'nm check skipped (link step verifies)'
+
+      - name: Save cargo cache (even on failure)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine-target
+          key: lec-own-engine-${{ env.HORIZON_COMMIT }}-${{ hashFiles('engine/patches/*.patch', 'engine/lec-engine-ios/Cargo.toml') }}
 
       - name: Build shell with engine linked
         run: |

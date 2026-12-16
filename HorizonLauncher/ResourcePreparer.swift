@@ -258,15 +258,16 @@ final class ResourcePreparer: ObservableObject {
             return true
         }
         updateObjectProgress(doneBytes, totalBytes, doneCount, objects.count)
+        let filesRoot = gameFiles
         try await withThrowingTaskGroup(of: AssetObject.self) { group in
             var iterator = pending.makeIterator()
             func enqueueNext() {
                 guard let object = iterator.next() else { return }
-                group.addTask { [gameFiles] in
+                group.addTask {
                     let prefix = String(object.hash.prefix(2))
                     let url = URL(string:
                         "https://resources.download.minecraft.net/\(prefix)/\(object.hash)")!
-                    let target = gameFiles
+                    let target = filesRoot
                         .appendingPathComponent("objects/\(prefix)/\(object.hash)")
                     try await Self.downloadVerifiedFile(
                         url: url, sha1: object.hash, to: target)
