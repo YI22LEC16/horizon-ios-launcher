@@ -16,7 +16,9 @@ crate-type = ["staticlib"]
 horizon-game = { path = "../../horizon/crates/horizon-game", default-features = false }
 
 [profile.release]
-opt-level = 2
+opt-level = 1
+codegen-units = 64
+lto = false
 debug = false
 strip = "symbols"
 
