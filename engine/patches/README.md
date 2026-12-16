@@ -9,3 +9,7 @@ CI 克隆上游后用 `git apply` 依次打这些补丁。我们自己写的，�
   后接 UIPasteboard（我们自己写）。
 - 0002-wgpu-metal-ios：wgpu 的 gles 功能条件是「不是 macOS 就带」，
   iOS 没有 GLES。iOS 只走 Metal。
+- 0003-winit-wgpu-ios-cfg：探针第二层。winit 的键盘补充/扫描码
+  扩展 iOS 没有（上游只给 Android 做了空实现，iOS 同样处理）；
+  HDR 的 Vulkan 代码条件是「不是 macOS」，iOS 走 Metal，
+  按 macOS 同样跳过（含调用方两处）。
